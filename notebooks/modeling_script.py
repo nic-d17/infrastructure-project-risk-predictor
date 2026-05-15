@@ -3,8 +3,8 @@ Modeling pipeline for PPI distress classifier.
 Steps:
   1. Load features_train.parquet / features_test.parquet
   2. Baseline models: constant-rate, logistic regression, random forest
-  3. Primary models: XGBoost and LightGBM with Optuna tuning (100 trials each)
-  4. Calibration: Platt scaling on the best model
+  3. Random Forest tuning plus XGBoost / LightGBM robustness checks
+  4. Calibration: Platt scaling on the selected deployment model
   5. Reporting: model comparison table, calibration curve, per-fold AUC
 
 Evaluation: 5-fold stratified CV on train (primary), out-of-time test (sanity check only).
@@ -19,11 +19,12 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
+import joblib
 
 from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+from sklearn.calibration import calibration_curve
 from sklearn.dummy import DummyClassifier
 from sklearn.metrics import roc_auc_score, brier_score_loss, average_precision_score
 from sklearn.preprocessing import StandardScaler
@@ -44,6 +45,23 @@ FIG_DIR.mkdir(exist_ok=True)
 CV_FOLDS   = 5
 OPTUNA_TRIALS = 100
 RANDOM_STATE  = 42
+
+RF_BASELINE_PARAMS = {
+    "n_estimators": 300,
+    "random_state": RANDOM_STATE,
+    "class_weight": "balanced",
+    "n_jobs": -1,
+}
+
+RF_TUNED_PARAMS = {
+    "n_estimators": 900,
+    "max_features": "sqrt",
+    "criterion": "entropy",
+    "class_weight": "balanced_subsample",
+    "min_impurity_decrease": 3e-6,
+    "random_state": RANDOM_STATE,
+    "n_jobs": 1,
+}
 
 # ═══════════════════════════════════════════════════════════════════════════
 # SECTION 1 — LOAD DATA
@@ -138,8 +156,7 @@ def run_baselines(X_train, y_train) -> dict:
           f"PR-AUC={lr_res['pr_auc_mean']:.4f}±{lr_res['pr_auc_std']:.4f}")
 
     # Random forest with default hyperparameters
-    rf = RandomForestClassifier(n_estimators=300, random_state=RANDOM_STATE,
-                                class_weight="balanced", n_jobs=-1)
+    rf = RandomForestClassifier(**RF_BASELINE_PARAMS)
     rf_res = cv_metrics(rf, X_train, y_train)
     results["Random Forest"] = rf_res
     print(f"  RF:     AUC={rf_res['auc_mean']:.4f}±{rf_res['auc_std']:.4f}  "
@@ -147,6 +164,32 @@ def run_baselines(X_train, y_train) -> dict:
           f"PR-AUC={rf_res['pr_auc_mean']:.4f}±{rf_res['pr_auc_std']:.4f}")
 
     return results
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SECTION 3 — RANDOM FOREST TUNING
+# ═══════════════════════════════════════════════════════════════════════════
+
+def run_random_forest_tuning(X_train, y_train) -> tuple[dict, dict]:
+    """
+    Evaluate the selected deployment RF improvement over the 300-tree baseline.
+    The configuration was chosen from a compact grid over feature subsampling,
+    split criterion, class reweighting, tree count, and light split pruning.
+    It keeps the same model family for SHAP and Streamlit while improving AUC.
+    """
+    candidates = {
+        "Random Forest (tuned)": RF_TUNED_PARAMS,
+    }
+    results = {}
+    for name, params in candidates.items():
+        model = RandomForestClassifier(**params)
+        res = cv_metrics(model, X_train, y_train)
+        results[name] = res
+        print(f"  {name}: AUC={res['auc_mean']:.4f}±{res['auc_std']:.4f}  "
+              f"Brier={res['brier_mean']:.4f}±{res['brier_std']:.4f}  "
+              f"PR-AUC={res['pr_auc_mean']:.4f}±{res['pr_auc_std']:.4f}")
+
+    return results, RF_TUNED_PARAMS.copy()
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -267,26 +310,52 @@ def run_primary_models(X_train, y_train) -> tuple[dict, dict, dict]:
 # SECTION 6 — CALIBRATION
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _logit_prob(prob: np.ndarray) -> np.ndarray:
+    eps = 1e-6
+    p = np.clip(prob, eps, 1 - eps)
+    return np.log(p / (1 - p))
+
+
+def apply_platt(prob: np.ndarray, calibration_params: dict) -> np.ndarray:
+    z = (
+        calibration_params["coef"] * _logit_prob(prob)
+        + calibration_params["intercept"]
+    )
+    return 1 / (1 + np.exp(-z))
+
+
 def calibrate_best_model(best_model_cls, best_params, X_train, y_train,
                          X_test, y_test) -> tuple:
     """
-    Fit the best model on full train, apply Platt scaling, produce calibration curve.
-    Returns: (uncal_model, cal_model, fig)
+    Fit the best model on full train, then fit a lightweight Platt scaler
+    on out-of-fold probabilities. This avoids serializing five duplicate
+    forests from CalibratedClassifierCV while preserving calibrated app output.
+
+    Returns: (uncal_model, calibration_params, fig)
     """
-    # Fit uncalibrated on full train
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    prob_oof = np.zeros(len(y_train), dtype=float)
+    for tr_idx, va_idx in cv.split(X_train, y_train):
+        fold_model = best_model_cls(**best_params)
+        fold_model.fit(X_train[tr_idx], y_train[tr_idx])
+        prob_oof[va_idx] = fold_model.predict_proba(X_train[va_idx])[:, 1]
+
+    platt = LogisticRegression(C=1e6, solver="lbfgs", max_iter=1000)
+    platt.fit(_logit_prob(prob_oof).reshape(-1, 1), y_train)
+    calibration_params = {
+        "method": "platt_logit_sigmoid",
+        "coef": float(platt.coef_[0, 0]),
+        "intercept": float(platt.intercept_[0]),
+        "cv": 5,
+        "base_rate": float(y_train.mean()),
+    }
+    prob_cal = apply_platt(prob_oof, calibration_params)
+
+    # Fit uncalibrated deployment model on full train
     uncal_model = best_model_cls(**best_params)
     uncal_model.fit(X_train, y_train)
 
-    # Calibrate with Platt scaling (sigmoid) using 5-fold CV
-    cal_model = CalibratedClassifierCV(best_model_cls(**best_params),
-                                       method="sigmoid", cv=5)
-    cal_model.fit(X_train, y_train)
-
-    # Produce calibration curves on train (enough data for reliable bins)
-    prob_uncal = uncal_model.predict_proba(X_train)[:, 1]
-    prob_cal   = cal_model.predict_proba(X_train)[:, 1]
-
-    frac_pos_u, mean_pred_u = calibration_curve(y_train, prob_uncal, n_bins=10)
+    frac_pos_u, mean_pred_u = calibration_curve(y_train, prob_oof, n_bins=10)
     frac_pos_c, mean_pred_c = calibration_curve(y_train, prob_cal,   n_bins=10)
 
     fig, ax = plt.subplots(figsize=(6, 5))
@@ -304,12 +373,12 @@ def calibrate_best_model(best_model_cls, best_params, X_train, y_train,
     print("Saved: notebooks/figures/03_calibration_curve.png")
 
     # Calibration metrics
-    brier_uncal = brier_score_loss(y_train, prob_uncal)
+    brier_uncal = brier_score_loss(y_train, prob_oof)
     brier_cal   = brier_score_loss(y_train, prob_cal)
-    print(f"  Brier (uncalibrated): {brier_uncal:.4f}")
-    print(f"  Brier (calibrated):   {brier_cal:.4f}")
+    print(f"  Brier OOF (uncalibrated): {brier_uncal:.4f}")
+    print(f"  Brier OOF (calibrated):   {brier_cal:.4f}")
 
-    return uncal_model, cal_model, fig
+    return uncal_model, calibration_params, fig
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -318,12 +387,13 @@ def calibrate_best_model(best_model_cls, best_params, X_train, y_train,
 
 def plot_fold_stability(results: dict) -> None:
     """Bar chart of per-fold AUC for the best model."""
-    # Find winner (highest mean AUC among primary models)
-    primary_names = ["XGBoost", "LightGBM"]
-    best_name = max(
-        [n for n in primary_names if n in results],
-        key=lambda n: results[n]["auc_mean"]
-    )
+    # Find winner (highest mean AUC among deployable model candidates)
+    candidate_names = [
+        n for n in results
+        if n not in ("Constant baseline", "Logistic Regression")
+        and results[n].get("fold_aucs")
+    ]
+    best_name = max(candidate_names, key=lambda n: results[n]["auc_mean"])
     fold_aucs = results[best_name]["fold_aucs"]
     folds, aucs = zip(*fold_aucs)
     overall_mean = results[best_name]["auc_mean"]
@@ -359,7 +429,7 @@ def print_comparison_table(results: dict) -> None:
     print(f"  {'Model':30s}  {'AUC':>14s}  {'Brier':>14s}  {'PR-AUC':>14s}")
     print("  " + "-" * 86)
     order = ["Constant baseline", "Logistic Regression", "Random Forest",
-             "XGBoost", "LightGBM"]
+             "Random Forest (tuned)", "XGBoost", "LightGBM"]
     for name in order:
         if name not in results:
             continue
@@ -376,8 +446,8 @@ def print_comparison_table(results: dict) -> None:
     print("═" * 90)
 
     # AUC lift over random baseline
-    best_primary = max(["XGBoost", "LightGBM"],
-                       key=lambda n: results.get(n, {}).get("auc_mean", 0))
+    model_names = [n for n in results if n not in ("Constant baseline", "Logistic Regression")]
+    best_primary = max(model_names, key=lambda n: results[n]["auc_mean"])
     best_auc = results[best_primary]["auc_mean"]
     print(f"\n  Best model: {best_primary}")
     print(f"  AUC lift over random: {best_auc - 0.5:+.4f}")
@@ -399,43 +469,52 @@ if __name__ == "__main__":
 
     print("\n─── Step 2: Baseline models ──────────────────────────────────")
     results = run_baselines(X_train, y_train)
+    model_specs = {
+        "Random Forest": (RandomForestClassifier, RF_BASELINE_PARAMS.copy()),
+    }
 
-    print("\n─── Step 3: Primary models (Optuna tuning) ───────────────────")
+    print("\n─── Step 3: Random Forest tuning ─────────────────────────────")
+    rf_tuned_results, rf_tuned_params = run_random_forest_tuning(X_train, y_train)
+    results.update(rf_tuned_results)
+    model_specs["Random Forest (tuned)"] = (RandomForestClassifier, rf_tuned_params)
+
+    print("\n─── Step 4: Boosting robustness checks (Optuna tuning) ───────")
     xgb_res, lgb_res, best_params = run_primary_models(X_train, y_train)
     results["XGBoost"]   = xgb_res
     results["LightGBM"]  = lgb_res
+    model_specs["XGBoost"] = (xgb.XGBClassifier, best_params["xgb"])
+    model_specs["LightGBM"] = (lgb.LGBMClassifier, best_params["lgb"])
 
-    print("\n─── Step 4: Comparison table ─────────────────────────────────")
+    print("\n─── Step 5: Comparison table ─────────────────────────────────")
     print_comparison_table(results)
 
-    print("\n─── Step 5: Fold stability ───────────────────────────────────")
+    print("\n─── Step 6: Fold stability ───────────────────────────────────")
     best_name = plot_fold_stability(results)
 
-    print("\n─── Step 6: Calibration ──────────────────────────────────────")
-    if best_name == "XGBoost":
-        best_cls = xgb.XGBClassifier
-    else:
-        best_cls = lgb.LGBMClassifier
-    uncal, cal, _ = calibrate_best_model(
-        best_cls, best_params[best_name.lower()[:3]],
+    print("\n─── Step 7: Calibration ──────────────────────────────────────")
+    best_cls, selected_params = model_specs[best_name]
+    uncal, calibration_params, _ = calibrate_best_model(
+        best_cls, selected_params,
         X_train, y_train, X_test, y_test
     )
 
-    print("\n─── Step 7: Save artifacts ───────────────────────────────────")
-    with open(MDL_DIR / "best_model_uncalibrated.pkl", "wb") as f:
-        pickle.dump(uncal, f)
-    with open(MDL_DIR / "best_model_calibrated.pkl", "wb") as f:
-        pickle.dump(cal, f)
+    print("\n─── Step 8: Save artifacts ───────────────────────────────────")
+    joblib.dump(uncal, MDL_DIR / "best_model_uncalibrated.pkl", compress=3)
+    joblib.dump({"calibration_params": calibration_params},
+                MDL_DIR / "best_model_calibrated.pkl", compress=3)
+    with open(MDL_DIR / "calibration_params.json", "w") as f:
+        json.dump(calibration_params, f, indent=2)
     with open(MDL_DIR / "best_params.json", "w") as f:
-        # Serialize params (scale_pos_weight is float, safe for JSON)
+        # Serialize params (numpy scalars are not JSON-native)
         p = {k: (float(v) if isinstance(v, (np.floating, float)) else
                  int(v)   if isinstance(v, (np.integer, int)) else v)
-             for k, v in best_params[best_name.lower()[:3]].items()}
+             for k, v in selected_params.items()}
         json.dump({"model": best_name, "params": p}, f, indent=2)
     with open(MDL_DIR / "feature_cols.json", "w") as f:
         json.dump(feature_cols, f)
     print(f"  Saved: models/best_model_uncalibrated.pkl")
     print(f"  Saved: models/best_model_calibrated.pkl")
+    print(f"  Saved: models/calibration_params.json")
     print(f"  Saved: models/best_params.json")
     print(f"  Saved: models/feature_cols.json")
     print("\nDone. Show user: comparison table, calibration curve, fold stability.")

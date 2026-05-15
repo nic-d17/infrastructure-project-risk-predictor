@@ -1,5 +1,5 @@
 """
-Prediction pipeline: form inputs → 87 features → calibrated P(distress) + SHAP.
+Prediction pipeline: form inputs → model feature vector → calibrated P(distress) + SHAP.
 Self-contained — no dependency on notebooks/features_script.py.
 """
 
@@ -75,6 +75,7 @@ EXAMPLE_PROJECTS = {
         "BS": "Without BLS",
         "investment": 428.0,
         "period": 95.0,
+        "private": 51.0,
         "is_ppp": True,
         "is_unsolicited": False,
         "is_ida_eligible": False,
@@ -95,30 +96,32 @@ EXAMPLE_PROJECTS = {
         "BS": "Without BLS",
         "investment": np.nan,
         "period": np.nan,
+        "private": 40.0,
         "is_ppp": False,
         "is_unsolicited": False,
         "is_ida_eligible": False,
         "bordercountries": 0,
     },
-    "Boundary (Russia ICT, 1994)": {
-        "country": "Russian Federation",
-        "Region": "ECA",
+    "Elevated-risk (Mexico Toll Road, 1990)": {
+        "country": "Mexico",
+        "Region": "LAC",
         "income": "Upper middle income",
-        "FCY": 1994,
-        "sector": "ICT",
-        "ssector": "Telecom",
-        "type": "Divestiture",
+        "FCY": 1990,
+        "sector": "Transport",
+        "ssector": "Toll Roads",
+        "type": "Greenfield project",
         "CAM": "MISSING",
         "bid_crit": "Not Applicable",
         "GGC": "MISSING",
         "MLS": "Without MLS",
         "BS": "Without BLS",
-        "investment": np.nan,
-        "period": np.nan,
-        "is_ppp": False,
+        "investment": 34.2,
+        "period": 30.0,
+        "private": 92.0,
+        "is_ppp": True,
         "is_unsolicited": False,
         "is_ida_eligible": False,
-        "bordercountries": 0,
+        "bordercountries": 1,
     },
 }
 
@@ -149,7 +152,8 @@ def assign_category(feat: str) -> str:
 @lru_cache(maxsize=1)
 def load_artifacts() -> dict:
     rf  = joblib.load(ROOT / "models" / "best_model_uncalibrated.pkl")
-    cal = joblib.load(ROOT / "models" / "best_model_calibrated.pkl")
+    with open(ROOT / "models" / "calibration_params.json") as f:
+        calibration = json.load(f)
     with open(ROOT / "models" / "feature_cols.json") as f:
         feature_cols = json.load(f)
     with open(ROOT / "models" / "impute_params.pkl", "rb") as f:
@@ -165,7 +169,7 @@ def load_artifacts() -> dict:
 
     return {
         "rf": rf,
-        "cal": cal,
+        "calibration": calibration,
         "feature_cols": feature_cols,
         "params": params,
         "country_lookup": country_lookup,
@@ -189,10 +193,22 @@ def _fcy_cohort(fcy: int) -> str:
 
 def _get_wgi(country: str, fcy: int, wgi_lookup: pd.DataFrame, params: dict) -> dict:
     """Return WGI dict for country at FCY year (clamped to 1996)."""
+    values, _ = _get_wgi_with_missing(country, fcy, wgi_lookup, params)
+    return values
+
+
+def _get_wgi_with_missing(
+    country: str,
+    fcy: int,
+    wgi_lookup: pd.DataFrame,
+    params: dict,
+) -> tuple[dict, dict]:
+    """Return WGI values plus original-missing indicators before fallback imputation."""
     wgi_year = max(fcy, 1996)
     subset = wgi_lookup[wgi_lookup["country"] == country]
     if subset.empty:
-        return {c: params["wgi_global_medians"].get(c, 0.0) for c in WGI_COLS}
+        values = {c: params["wgi_global_medians"].get(c, 0.0) for c in WGI_COLS}
+        return values, {c: 1 for c in WGI_COLS}
 
     # Find closest year
     years = subset["year"].values
@@ -200,14 +216,17 @@ def _get_wgi(country: str, fcy: int, wgi_lookup: pd.DataFrame, params: dict) -> 
     row = subset[subset["year"] == closest].iloc[0]
 
     result = {}
+    missing = {}
+    region = _get_region_for_country(country)
     for col in WGI_COLS:
         val = row.get(col, np.nan)
+        missing[col] = int(pd.isna(val))
         if pd.isna(val):
             val = params["wgi_regional_means"].get(col, {}).get(
-                _get_region_for_country(country), params["wgi_global_medians"].get(col, 0.0)
+                region, params["wgi_global_medians"].get(col, 0.0)
             )
         result[col] = float(val)
-    return result
+    return result, missing
 
 
 def _get_region_for_country(country: str) -> str:
@@ -253,7 +272,7 @@ def build_feature_row(inputs: dict) -> np.ndarray:
 
     fcy = int(inputs["FCY"])
     cohort = _fcy_cohort(fcy)
-    wgi = _get_wgi(inputs["country"], fcy, wgi_lookup, params)
+    wgi, wgi_missing = _get_wgi_with_missing(inputs["country"], fcy, wgi_lookup, params)
     macro = _get_macro(fcy, macro_lookup, params)
 
     inv = inputs.get("investment", np.nan)
@@ -271,6 +290,14 @@ def build_feature_row(inputs: dict) -> np.ndarray:
     else:
         period_val = float(period)
         miss_period = 0
+
+    private = inputs.get("private", np.nan)
+    if pd.isna(private):
+        private_val = params["private_median"]
+        miss_private = 1
+    else:
+        private_val = float(private)
+        miss_private = 0
 
     sector  = inputs.get("sector", "Energy")
     ptype   = inputs.get("type", "Greenfield project")
@@ -296,16 +323,17 @@ def build_feature_row(inputs: dict) -> np.ndarray:
     int_reg_x_coh    = params["reg_x_coh_map"].get(reg_coh, 0)
 
     # WGI missingness indicators
-    miss_wgi = {f"missing_{c}": (0 if c in wgi and not pd.isna(wgi[c]) else 1) for c in WGI_COLS}
+    miss_wgi = {f"missing_{c}": int(wgi_missing.get(c, 1)) for c in WGI_COLS}
 
     # Build flat dict of all features
     feat = {
         "bordercountries": int(inputs.get("bordercountries", 0)),
         "period": period_val,
+        "private": private_val,
         "log_investment": log_inv,
         "missing_investment": miss_inv,
         "missing_period": miss_period,
-        "missing_private": 0,
+        "missing_private": miss_private,
         "energy_idx": macro["energy_idx"],
         "metals_idx": macro["metals_idx"],
         "treasury_10y": macro["treasury_10y"],
@@ -378,6 +406,18 @@ def build_feature_row(inputs: dict) -> np.ndarray:
     return row
 
 
+def _apply_platt(prob: np.ndarray | float, calibration: dict) -> np.ndarray | float:
+    """Apply a sigmoid calibrator fit on out-of-fold RF probabilities."""
+    eps = 1e-6
+    p = np.clip(prob, eps, 1 - eps)
+    logit = np.log(p / (1 - p))
+    z = calibration["coef"] * logit + calibration["intercept"]
+    calibrated = 1 / (1 + np.exp(-z))
+    if np.isscalar(prob):
+        return float(calibrated)
+    return calibrated
+
+
 def predict(inputs: dict) -> dict:
     """
     Returns dict with keys:
@@ -387,7 +427,8 @@ def predict(inputs: dict) -> dict:
     row = build_feature_row(inputs)
     X = row.reshape(1, -1)
 
-    calibrated_prob = float(arts["cal"].predict_proba(X)[0, 1])
+    raw_prob = float(arts["rf"].predict_proba(X)[0, 1])
+    calibrated_prob = _apply_platt(raw_prob, arts["calibration"])
 
     sv_raw = arts["explainer"].shap_values(X)
     if isinstance(sv_raw, list):

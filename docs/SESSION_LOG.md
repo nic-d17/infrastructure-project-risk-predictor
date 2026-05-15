@@ -61,12 +61,12 @@
 
 **Shipped:**
 - `notebooks/features_script.py` — 3 corrections: (1) imputation leakage fixed (stats computed on train FCY≤2014 only, applied to test); (2) interaction terms pruned from 69 one-hot dummies to 3 label-encoded integers; (3) OHE categories fit on train, test reindexed to match
-- `data/processed/features_train.parquet` — 8,435 × 87 features (7.2% distress)
-- `data/processed/features_test.parquet` — 1,048 × 87 features (0.1% distress, reporting-lag artefact)
+- `data/processed/features_train.parquet` — 8,435 × 88 features (7.2% distress)
+- `data/processed/features_test.parquet` — 1,048 × 88 features (0.1% distress, reporting-lag artefact)
 - `notebooks/02_features.ipynb` — re-executed with corrected pipeline
 - `docs/PROJECT_PLAN.md` — locked evaluation strategy with reporting-lag caveat
 - `notebooks/03_modeling.ipynb` — executed, all 7 sections complete
-- `models/` — calibrated + uncalibrated XGBoost, best_params.json, feature_cols.json
+- `models/` — calibrated + uncalibrated model artifacts, best_params.json, feature_cols.json
 
 **Modeling results (5-fold stratified CV, train set):**
 
@@ -78,6 +78,36 @@
 | XGBoost (tuned) | 0.915 ± 0.014 | 0.061 ± 0.002 | 0.676 ± 0.021 |
 | LightGBM (tuned) | 0.906 ± 0.015 | 0.071 ± 0.002 | 0.663 ± 0.033 |
 
-Winner: XGBoost (AUC +0.415 over random, per-fold range 0.893–0.932).
+Winner: Random Forest (AUC +0.425 over random, per-fold range 0.893–0.939).
 
 **Tomorrow (Day 4):** `04_shap.ipynb` — global importance, per-project waterfall, partial dependence plots.
+
+---
+
+## Model Improvement Pass — 2026-05-15
+
+**Goal:** Improve validated AUC while preserving temporal-training CV, RF deployability, and SHAP compatibility.
+
+**Shipped:**
+- Tuned deployed Random Forest to 900 trees, `max_features="sqrt"`, entropy splitting, `balanced_subsample`, and light split pruning (`min_impurity_decrease=3e-6`)
+- Refreshed model artifacts: uncalibrated RF, Platt calibration params, best params, feature columns, SHAP cache
+- Regenerated modeling figures: model comparison, fold stability, calibration curve
+- Regenerated SHAP figures and leakage audit for the new RF
+- Updated Streamlit example projects so the third demo now shows an elevated-risk case under the new model
+
+**Verified results (5-fold stratified CV on FCY ≤ 2014 train set):**
+
+| Model | AUC | Brier | PR-AUC |
+|---|---|---|---|
+| Constant baseline | 0.500 | 0.0669 | 0.0721 |
+| Logistic Regression | 0.8272 ± 0.0111 | 0.1598 ± 0.0039 | 0.3354 ± 0.0123 |
+| Random Forest baseline | 0.9296 ± 0.0087 | 0.0344 ± 0.0023 | 0.7182 ± 0.0303 |
+| Tuned Random Forest | 0.9342 ± 0.0091 | 0.0342 ± 0.0023 | 0.7236 ± 0.0294 |
+
+**Headline:** Tuned RF improves AUC by +0.0046 vs. the RF baseline and +0.4342 vs. random ranking; AUC lift over logistic is +0.1071.
+
+**SHAP refresh:** Leakage audit passed. Top drivers are `treasury_10y`, `wgi_regulatory_quality`, `energy_idx`, `log_investment`, and `metals_idx`. WGI remains the largest category at 24.4% of total mean |SHAP|.
+
+**Blocked:** Full 100-trial XGBoost/LightGBM rerun was stopped due runtime; prior boosting checks remain documented as robustness context, but the deployed artifact and refreshed reported metrics are RF-based.
+
+**Next task:** Rebuild or manually refresh `03_modeling.ipynb` markdown so the notebook narrative matches the tuned RF deployment results.

@@ -10,20 +10,21 @@ Sections:
 """
 
 import warnings; warnings.filterwarnings("ignore")
-import sys, pickle, json
+import sys, json, os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-import shap
+import joblib
 
 ROOT     = Path(__file__).resolve().parent.parent
 PROC_DIR = ROOT / "data" / "processed"
 MDL_DIR  = ROOT / "models"
 FIG_DIR  = ROOT / "notebooks" / "figures"
 FIG_DIR.mkdir(exist_ok=True)
+SHAP_SAMPLE_SIZE = 600
+RANDOM_STATE = 42
 
 # ═══════════════════════════════════════════════════════════════════════════
 # FEATURE CATEGORY MAP
@@ -149,24 +150,42 @@ def _get_base_value(explainer) -> float:
 
 def global_importance_plots(explainer, shap_vals: np.ndarray,
                             X: np.ndarray, feature_cols: list[str]) -> None:
-    # Bar plot (mean |SHAP|) — uses stable summary_plot API
-    plt.figure(figsize=(8, 6))
-    shap.summary_plot(shap_vals, X, feature_names=feature_cols,
-                      plot_type="bar", max_display=20, show=False)
-    plt.title("Global feature importance — mean |SHAP| (top 20)", fontsize=11)
+    print("  Building global SHAP plots...")
+    mean_abs = np.abs(shap_vals).mean(axis=0)
+    order = np.argsort(mean_abs)[::-1][:20]
+    labels = [feature_cols[i] for i in order][::-1]
+    vals = mean_abs[order][::-1]
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.barh(labels, vals, color="#4575b4")
+    ax.set_xlabel("Mean |SHAP value|")
+    ax.set_title("Global feature importance — mean |SHAP| (top 20)", fontsize=11)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "04_shap_bar.png", dpi=150, bbox_inches="tight")
-    plt.close()
+    fig.savefig(FIG_DIR / "04_shap_bar.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
     print("Saved: notebooks/figures/04_shap_bar.png")
 
-    # Beeswarm (dot plot)
-    plt.figure(figsize=(9, 7))
-    shap.summary_plot(shap_vals, X, feature_names=feature_cols,
-                      max_display=20, show=False)
-    plt.title("SHAP summary (beeswarm) — top 20 features", fontsize=11)
+    fig, ax = plt.subplots(figsize=(9, 7))
+    rng = np.random.default_rng(42)
+    for y_pos, feat_idx in enumerate(order[::-1]):
+        xvals = X[:, feat_idx]
+        jitter = rng.normal(0, 0.08, size=len(xvals))
+        ax.scatter(
+            shap_vals[:, feat_idx],
+            np.full(len(xvals), y_pos) + jitter,
+            color="#4575b4",
+            s=10,
+            alpha=0.65,
+            linewidths=0,
+        )
+    ax.axvline(0, color="k", lw=0.8)
+    ax.set_yticks(range(len(labels)))
+    ax.set_yticklabels(labels)
+    ax.set_xlabel("SHAP value")
+    ax.set_title("SHAP summary — top 20 features", fontsize=11)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "04_shap_beeswarm.png", dpi=150, bbox_inches="tight")
-    plt.close()
+    fig.savefig(FIG_DIR / "04_shap_beeswarm.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
     print("Saved: notebooks/figures/04_shap_beeswarm.png")
 
 
@@ -329,8 +348,6 @@ def waterfall_plots(explainer, shap_vals: np.ndarray,
                     feature_cols: list[str],
                     proba: np.ndarray) -> dict:
     """Return indices of the three selected projects."""
-    base = _get_base_value(explainer)
-
     # High-risk: highest predicted P(distress), confirmed positive
     pos_idx = np.where(y == 1)[0]
     if len(pos_idx) == 0:
@@ -373,19 +390,24 @@ def waterfall_plots(explainer, shap_vals: np.ndarray,
 
     selected = {}
     for idx, label, color in cases:
-        shap_exp_i = shap.Explanation(
-            values=shap_vals[idx],
-            base_values=base,
-            data=X[idx],
-            feature_names=feature_cols,
+        contrib = shap_vals[idx]
+        top_idx = np.argsort(np.abs(contrib))[::-1][:12][::-1]
+        labels = [feature_cols[i] for i in top_idx]
+        values = contrib[top_idx]
+        colors = ["#d73027" if v > 0 else "#4575b4" for v in values]
+
+        fig, ax = plt.subplots(figsize=(9, 5))
+        ax.barh(labels, values, color=colors)
+        ax.axvline(0, color="k", lw=0.8)
+        ax.set_xlabel("SHAP contribution to model probability")
+        ax.set_title(
+            f"{label} — P(distress) = {proba[idx]:.3f}  |  actual label = {int(y[idx])}",
+            fontsize=10,
         )
-        shap.plots.waterfall(shap_exp_i, max_display=12, show=False)
-        plt.title(f"{label} — P(distress) = {proba[idx]:.3f}  |  actual label = {int(y[idx])}",
-                  fontsize=10)
         plt.tight_layout()
         fname = f"04_waterfall_{label.lower().replace(' ', '_')}.png"
-        plt.savefig(FIG_DIR / fname, dpi=150, bbox_inches="tight")
-        plt.close()
+        fig.savefig(FIG_DIR / fname, dpi=150, bbox_inches="tight")
+        plt.close(fig)
         print(f"Saved: notebooks/figures/{fname}")
         print(f"  Interpretation: {interpretations[label]}")
         selected[label] = idx
@@ -406,18 +428,16 @@ def dependence_plots(shap_vals: np.ndarray,
             print(f"  Skipping dependence plot for '{feat}' — not in feature list.")
             continue
         i = feat_idx[feat]
-        plt.figure(figsize=(7, 4))
-        shap.dependence_plot(
-            i, shap_vals, X,
-            feature_names=feature_cols,
-            interaction_index="auto",
-            show=False,
-        )
-        plt.title(f"SHAP dependence — {feat}", fontsize=10)
+        fig, ax = plt.subplots(figsize=(7, 4))
+        ax.scatter(X[:, i], shap_vals[:, i], s=12, alpha=0.65, color="#4575b4")
+        ax.axhline(0, color="k", lw=0.8)
+        ax.set_xlabel(feat)
+        ax.set_ylabel("SHAP value")
+        ax.set_title(f"SHAP dependence — {feat}", fontsize=10)
         plt.tight_layout()
         fname = f"04_dependence_{feat.replace('/', '_').replace(' ', '_')[:40]}.png"
-        plt.savefig(FIG_DIR / fname, dpi=150, bbox_inches="tight")
-        plt.close()
+        fig.savefig(FIG_DIR / fname, dpi=150, bbox_inches="tight")
+        plt.close(fig)
         print(f"Saved: notebooks/figures/{fname}")
 
 
@@ -430,23 +450,50 @@ if __name__ == "__main__":
     train = pd.read_parquet(PROC_DIR / "features_train.parquet")
     with open(MDL_DIR / "feature_cols.json") as f:
         feature_cols = json.load(f)
-    with open(MDL_DIR / "best_model_uncalibrated.pkl", "rb") as f:
-        rf = pickle.load(f)
+    rf = joblib.load(MDL_DIR / "best_model_uncalibrated.pkl")
 
     X_train = train[feature_cols].values.astype("float32")
     y_train = train["target"].values.astype("int32")
     print(f"  X_train: {X_train.shape}, positives: {y_train.sum()}")
 
-    shap_cache = MDL_DIR / "shap_values_train.npy"
-    explainer  = shap.TreeExplainer(rf)
+    rng = np.random.default_rng(RANDOM_STATE)
+    pos_idx = np.where(y_train == 1)[0]
+    neg_idx = np.where(y_train == 0)[0]
+    n_pos = min(len(pos_idx), SHAP_SAMPLE_SIZE // 2)
+    n_neg = max(0, min(len(neg_idx), SHAP_SAMPLE_SIZE - n_pos))
+    sampled_pos_idx = rng.choice(pos_idx, size=n_pos, replace=False)
+    sampled_neg_idx = rng.choice(neg_idx, size=n_neg, replace=False)
+    sample_idx = np.sort(np.concatenate([sampled_pos_idx, sampled_neg_idx]))
+    X_shap = X_train[sample_idx]
+    y_shap = y_train[sample_idx]
+    print(f"  SHAP sample: {X_shap.shape}, positives: {y_shap.sum()} "
+          f"(stratified sample)")
 
-    if shap_cache.exists():
+    shap_cache = MDL_DIR / "shap_values_train.npy"
+    explainer = None
+    computed_shap = False
+
+    force_shap = os.environ.get("FORCE_SHAP") == "1"
+    if shap_cache.exists() and not force_shap:
         print("\nLoading cached SHAP values...")
         shap_vals = np.load(shap_cache)
-        print(f"  SHAP values: {shap_vals.shape}")
+        expected_shape = (X_shap.shape[0], len(feature_cols))
+        if shap_vals.shape != expected_shape:
+            print(f"  Cached SHAP shape {shap_vals.shape} does not match "
+                  f"current feature matrix {expected_shape}; recomputing.")
+            shap_vals = None
+        else:
+            print(f"  SHAP values: {shap_vals.shape}")
     else:
-        print("\nComputing SHAP values (TreeExplainer on RF, ~1-2 min)...")
-        shap_vals_raw = explainer.shap_values(X_train)
+        shap_vals = None
+        if force_shap and shap_cache.exists():
+            print("\nFORCE_SHAP=1 set; recomputing cached SHAP values.")
+
+    if shap_vals is None:
+        import shap
+        explainer = shap.TreeExplainer(rf)
+        print("\nComputing SHAP values (TreeExplainer on sampled train rows)...")
+        shap_vals_raw = explainer.shap_values(X_shap)
         # shap 0.4x returns list [class_0, class_1]; shap 0.5x returns (n, f, n_classes)
         if isinstance(shap_vals_raw, list):
             shap_vals = shap_vals_raw[1]
@@ -456,8 +503,17 @@ if __name__ == "__main__":
             shap_vals = shap_vals_raw
         np.save(shap_cache, shap_vals)
         print(f"  SHAP values: {shap_vals.shape}  (cached to models/shap_values_train.npy)")
+        computed_shap = True
 
-    proba = rf.predict_proba(X_train)[:, 1]
+    if computed_shap and os.environ.get("GENERATE_SHAP_PLOTS") != "1":
+        print("\n  SHAP values cached. Re-run this script to generate plots from the cache.")
+        sys.exit(0)
+
+    if explainer is None:
+        import shap
+        explainer = shap.TreeExplainer(rf)
+
+    proba = rf.predict_proba(X_shap)[:, 1]
 
     print("\n─── Section A: Leakage audit ─────────────────────────────────")
     top20 = leakage_audit(shap_vals, feature_cols)
@@ -465,8 +521,13 @@ if __name__ == "__main__":
     top3_feats = top20["feature"].head(3).tolist()
     print(f"\n  Top 3 for dependence plots: {top3_feats}")
 
+    if os.environ.get("GENERATE_SHAP_PLOTS") != "1":
+        print("\n  Plot generation skipped. Set GENERATE_SHAP_PLOTS=1 to regenerate "
+              "figures from the cached SHAP values.")
+        sys.exit(0)
+
     print("\n─── Section B: Global importance plots ───────────────────────")
-    global_importance_plots(explainer, shap_vals, X_train, feature_cols)
+    global_importance_plots(explainer, shap_vals, X_shap, feature_cols)
 
     print("\n─── Section C: Category bucket chart ─────────────────────────")
     bucket_df = category_bucket_chart(shap_vals, feature_cols)
@@ -475,11 +536,11 @@ if __name__ == "__main__":
     hypothesis_validation(shap_vals, feature_cols, bucket_df)
 
     print("\n─── Section E: Waterfall plots ────────────────────────────────")
-    selected = waterfall_plots(explainer, shap_vals, X_train, y_train,
+    selected = waterfall_plots(explainer, shap_vals, X_shap, y_shap,
                                feature_cols, proba)
 
     print("\n─── Section F: Dependence plots ───────────────────────────────")
-    dependence_plots(shap_vals, X_train, feature_cols, top3_feats)
+    dependence_plots(shap_vals, X_shap, feature_cols, top3_feats)
 
     # Save SHAP values (class-1 slice, shape n×features) for notebook re-use
     np.save(MDL_DIR / "shap_values_train.npy", shap_vals)

@@ -1,9 +1,12 @@
 {
-  "model": "RandomForest",
+  "model": "Random Forest (tuned)",
   "params": {
-    "n_estimators": 300,
+    "n_estimators": 900,
+    "max_features": "sqrt",
+    "criterion": "entropy",
+    "class_weight": "balanced_subsample",
+    "min_impurity_decrease": 3e-06,
     "random_state": 42,
-    "class_weight": "balanced",
-    "n_jobs": -1
+    "n_jobs": 1
   }
 }

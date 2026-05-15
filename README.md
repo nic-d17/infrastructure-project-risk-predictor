@@ -19,12 +19,11 @@ Trained on 11,640 World Bank PPI projects across 137 low/middle-income countries
 | Model | AUC | Brier | PR-AUC |
 |---|---|---|---|
 | Constant baseline | 0.500 | 0.067 | 0.072 |
-| Logistic Regression | 0.827 ± 0.010 | 0.161 ± 0.004 | 0.325 ± 0.012 |
-| **Random Forest** | **0.925 ± 0.014** | **0.035 ± 0.002** | **0.710 ± 0.033** |
-| XGBoost | 0.915 ± 0.014 | 0.061 ± 0.002 | 0.676 ± 0.021 |
-| LightGBM | 0.906 ± 0.015 | 0.071 ± 0.002 | 0.663 ± 0.033 |
+| Logistic Regression | 0.827 ± 0.011 | 0.160 ± 0.004 | 0.335 ± 0.012 |
+| Random Forest baseline | 0.930 ± 0.009 | 0.034 ± 0.002 | 0.718 ± 0.030 |
+| **Random Forest tuned** | **0.934 ± 0.009** | **0.034 ± 0.002** | **0.724 ± 0.029** |
 
-Random Forest selected for deployment: wins on all three metrics, gaps exceed CV noise, and `shap.TreeExplainer` supports it natively.
+Random Forest selected for deployment: it delivers +0.434 AUC lift over random ranking and +0.107 AUC lift over logistic regression while remaining compatible with fast `shap.TreeExplainer` explanations. Earlier 100-trial boosting checks remained below RF (XGBoost 0.915 AUC, LightGBM 0.906 AUC), so the deployed pass focused on improving the RF family rather than switching model classes.
 
 ---
 
@@ -32,21 +31,21 @@ Random Forest selected for deployment: wins on all three metrics, gaps exceed CV
 
 | Category | Share of predictive signal |
 |---|---|
-| Governance (WGI) | 23.9% |
-| Project Type / Structure | 18.1% |
-| Macro at financial close | 16.0% |
-| Contract / Procurement | 12.8% |
-| Size / Investment | 8.4% |
+| Governance (WGI) | 24.4% |
+| Project Type / Structure | 17.9% |
+| Macro at financial close | 15.8% |
+| Contract / Procurement | 12.4% |
+| Size / Investment | 8.2% |
 | Sector | 7.6% |
+| Cohort (temporal) | 7.0% |
 | Geography | 6.8% |
-| Cohort (temporal) | 6.3% |
 
-Top features: `log_investment`, `treasury_10y`, `energy_idx`, `wgi_regulatory_quality`, `metals_idx`. Leakage audit confirmed all top-20 features are observable at financial close year.
+Top features: `treasury_10y`, `wgi_regulatory_quality`, `energy_idx`, `log_investment`, `metals_idx`. Leakage audit confirmed all top-20 features are observable at financial close year.
 
 **Hypothesis outcomes:**
 - H1 (sector dominance): Weak — sector risk is distributed across interaction terms, not raw sector dummies
-- H2 (CAM as complexity proxy): Supported — competitive bidding projects show 7% distress vs 2.2% for direct negotiation; procurement bucket = 12.8% of signal
-- H3 (WGI sharpens geography): Strongly supported — WGI = largest single category; `wgi_regulatory_quality` ranks #4 overall
+- H2 (CAM as complexity proxy): Supported — competitive bidding projects show 7% distress vs 2.2% for direct negotiation; procurement bucket = 12.4% of signal
+- H3 (WGI sharpens geography): Strongly supported — WGI = largest single category; `wgi_regulatory_quality` ranks #2 overall
 
 ---
 
@@ -56,13 +55,13 @@ Top features: `log_investment`, `treasury_10y`, `energy_idx`, `wgi_regulatory_qu
 
 **Temporal validation:** Train on FCY ≤ 2014 (8,435 projects), sanity-check on FCY 2015–2017 (1,048 projects). The test-set near-zero distress rate (0.1%) reflects PPI reporting lag — not genuine signal — so the primary evaluation metric is 5-fold stratified CV on the training set.
 
-**Feature engineering (87 features):**
+**Feature engineering (88 features):**
 - WGI governance scores joined by country × financial-close-year (clamped to 1996 earliest)
 - Macro environment: US 10Y Treasury, World Bank energy and metals indices at FCY
 - Three label-encoded interaction terms (CAM × sector, sector × type, region × cohort) replacing 69 one-hot dummies — reduces overfitting risk with 608 positive cases
 - Train-only imputation discipline: all medians, regional means, and label maps computed on FCY ≤ 2014 only, then applied to both splits
 
-**Calibration:** Platt scaling (`CalibratedClassifierCV`, sigmoid, 5-fold), quantile-binned calibration curve.
+**Calibration:** Platt scaling fit on 5-fold out-of-fold RF probabilities, quantile-binned calibration curve.
 
 ---
 
@@ -73,7 +72,7 @@ The deployed app takes deal-time inputs (sector, country, project type, contract
 - SHAP waterfall showing the top 10 drivers for this specific prediction
 - Category-level breakdown of predictive signal
 
-WGI governance scores and macro values are auto-populated from country and financial close year. Three example projects (high-risk / low-risk / decision boundary) load in one click for live demos.
+WGI governance scores and macro values are auto-populated from country and financial close year. Three example projects (high-risk / low-risk / elevated-risk) load in one click for live demos.
 
 To run locally:
 ```bash
@@ -149,4 +148,4 @@ Version 1 deliberately focuses on emerging-market private infrastructure (World 
 Nicholas Daal — Stanford MS Structural Engineering (June 2026). Background: structural engineering on $1B+ infrastructure mega-projects (TYLin, Kiewit, EllisDon); finance training at Eastdil Secured; CFA Level I candidate.
 
 Resume bullet:
-> **Infrastructure Underwriting Risk Model** (Python · Random Forest · SHAP · Streamlit) — Built and deployed a distress classifier on 11,640 World Bank PPI infrastructure projects; RF selected over XGBoost/LightGBM across all three CV metrics (AUC 0.925, Brier 0.035, PR-AUC 0.710); SHAP leakage audit; per-project IC-defensible waterfall explanations; framed as probability of covenant-breach risk rather than academic cost-overrun percentage.
+> **Infrastructure Underwriting Risk Model** (Python · Random Forest · SHAP · Streamlit) — Built and deployed a distress classifier on 11,640 World Bank PPI infrastructure projects; tuned RF achieved 0.934 ROC-AUC, 0.034 Brier score, and 0.724 PR-AUC in 5-fold temporal-training CV; SHAP leakage audit; per-project IC-defensible waterfall explanations; framed as probability of covenant-breach risk rather than academic cost-overrun percentage.

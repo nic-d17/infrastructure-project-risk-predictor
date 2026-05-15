@@ -98,9 +98,9 @@ A project with 20% baseline growth has had its approved whole-life cost increase
 
 **Two-model architecture:**
 
-1. **PPI Distress Classifier:** P(distress or cancellation) — Random Forest (primary, deployed), with XGBoost and LightGBM as secondary comparison models. Calibrated with Platt scaling (quantile-binned calibration curve).
+1. **PPI Distress Classifier:** P(distress or cancellation) — tuned Random Forest (primary, deployed), with XGBoost and LightGBM as secondary comparison models. Calibrated with Platt scaling on out-of-fold RF probabilities (quantile-binned calibration curve).
 
-   **Model selection rationale:** Random Forest was selected for deployment because it achieved superior cross-validated performance across all three metrics (AUC 0.925 vs XGBoost 0.915, Brier 0.035 vs 0.061, PR-AUC 0.710 vs 0.676). XGBoost and LightGBM are within 1–2 AUC points, providing cross-family robustness confirmation that the signal is real. `shap.TreeExplainer` supports `RandomForestClassifier` natively, so SHAP explainability works identically.
+   **Model selection rationale:** Random Forest was selected for deployment because it achieved superior cross-validated performance across all three refreshed deployment metrics (AUC 0.934, Brier 0.034, PR-AUC 0.724). Earlier 100-trial XGBoost and LightGBM checks were lower (XGBoost 0.915 AUC, LightGBM 0.906 AUC), providing cross-family robustness confirmation that the signal is real. `shap.TreeExplainer` supports `RandomForestClassifier` natively, so SHAP explainability works cleanly in the app.
 
 2. **GMPP Baseline Growth Regressor:** Expected % increase in whole-life cost baseline — OLS baseline → quantile regression (P50/P90) for tail risk. Secondary model for UK infrastructure projects with richer cost data.
 
@@ -150,7 +150,7 @@ Python 3.11+ · pandas · numpy · scikit-learn · xgboost · lightgbm · shap �
 |---|---|
 | 1 | Data acquisition (done), cleaning, feature engineering plan |
 | 2 | EDA, PPI feature engineering, baseline models |
-| 3 | XGBoost / LightGBM tuning, calibration, temporal validation |
+| 3 | Random Forest tuning, XGBoost / LightGBM robustness checks, calibration, temporal validation |
 | 4 | GMPP longitudinal tracker, SHAP analysis, write methodology |
 | 5 | Streamlit app build + deploy |
 | 6 | Polish, optional post, resume integration |
@@ -160,10 +160,10 @@ Python 3.11+ · pandas · numpy · scikit-learn · xgboost · lightgbm · shap �
 ## Resume Bullets
 
 **Primary bullet (Bullet C — combined story):**
-> **Infrastructure Underwriting Risk Model (Python, XGBoost, SHAP, Deployed)** — Designed and deployed a two-layer risk model combining 11,640 World Bank PPI projects (binary distress classifier) with 10-year UK IPA longitudinal cost-escalation data; SHAP explainability for per-project IC defense; framed as probability of covenant-breach risk rather than academic cost-overrun percentage — the question infrastructure debt underwriters actually answer.
+> **Infrastructure Underwriting Risk Model (Python, Random Forest, SHAP, Deployed)** — Designed and deployed a two-layer risk model combining 11,640 World Bank PPI projects (binary distress classifier) with 10-year UK IPA longitudinal cost-escalation data; tuned RF achieved 0.934 ROC-AUC in 5-fold temporal-training CV; SHAP explainability for per-project IC defense; framed as probability of covenant-breach risk rather than academic cost-overrun percentage — the question infrastructure debt underwriters actually answer.
 
 **Backup bullet (Bullet A — PPI scale):**
-> **Infrastructure Project Distress Predictor (Python, XGBoost, SHAP)** — Trained a gradient-boosted classifier on 11,640 World Bank PPI infrastructure projects (1990–2024) to predict probability of project distress or cancellation within 7 years of financial close; validated with strict temporal split to eliminate lookahead bias; achieved [X]% AUC lift over random-ranking baseline.
+> **Infrastructure Project Distress Predictor (Python, Random Forest, SHAP)** — Trained a tuned Random Forest classifier on 11,640 World Bank PPI infrastructure projects (1990–2024) to predict probability of project distress or cancellation within 7 years of financial close; validated with strict temporal split to eliminate lookahead bias; achieved +0.434 AUC lift over random-ranking baseline.
 
 **Note:** The GMPP longitudinal rigor angle (formerly Bullet B) is documented in the README as a standalone methodology section, not a separate resume bullet. The combined story (Bullet C) subsumes it.
 
@@ -172,7 +172,7 @@ Python 3.11+ · pandas · numpy · scikit-learn · xgboost · lightgbm · shap �
 ## Interview Talking Points
 
 - *"Why distress prediction instead of cost overrun %?"* — Cost overrun % requires planned vs. actual final cost, which isn't publicly available at scale. More importantly, distress is what investors actually underwrite: a GP doesn't lose money because a project was 15% over estimate — they lose money because the project was cancelled or couldn't service its debt. This model predicts the outcome that drives investment losses.
-- *"Why XGBoost over a neural net?"* — Tabular data, ~11k samples, interpretability is a hard requirement for IC defensibility. Gradient boosting dominates on tabular data at this scale.
+- *"Why Random Forest over a neural net?"* — Tabular data, ~11k samples, interpretability is a hard requirement for IC defensibility. Tree ensembles are strong on this scale of structured data, and the tuned RF beat the XGBoost/LightGBM robustness checks while staying fast for SHAP in the live app.
 - *"Why temporal split?"* — Avoids lookahead bias and mimics real underwriting: you bet on future projects using only information available at the time of investment decision.
 - *"What's the top driver of distress in your model?"* — Have a confident answer from SHAP. Likely candidates: project type (divestiture more stable than greenfield), sector (ICT highest distress rate), country governance scores, and government support structure.
 - *"What are the limitations?"* — PPI only covers private-participation projects in emerging markets, so it misses OECD-country public infrastructure. The distress label is a coarser signal than actual cost overrun. Selection bias: projects that reached financial close are already past the initial screen.
