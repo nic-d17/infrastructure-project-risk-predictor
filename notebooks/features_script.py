@@ -7,7 +7,7 @@ See AUDIT_TABLE below for the full classification.
 """
 
 import warnings; warnings.filterwarnings("ignore")
-import sys, io, requests, re
+import sys, io, requests, re, json, pickle
 from pathlib import Path
 from difflib import get_close_matches
 
@@ -17,7 +17,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR   = ROOT / "data" / "raw"
 PROC_DIR  = ROOT / "data" / "processed"
+MDL_DIR   = ROOT / "models"
 PROC_DIR.mkdir(exist_ok=True)
+MDL_DIR.mkdir(exist_ok=True)
 
 TRAIN_CUTOFF_YEAR = 2014   # FCY ≤ this → train
 TEST_START_YEAR   = 2015   # FCY ≥ this → test
@@ -48,7 +50,7 @@ AUDIT_TABLE = pd.DataFrame([
     ("income",          "USABLE",      "WB income classification at FCY year — observable at close"),
     ("GGC",             "USABLE",      "Government guarantee structure is a contract term, negotiated before FCY"),
     ("CAM",             "USABLE",      "Contract award method — known at award, before financial close"),
-    ("technol",         "USABLE",      "Technology type is a design specification locked at FCY"),
+    ("technol",         "EXCLUDED",    ">61% missing — exceeds 50% threshold from EDA missingness analysis"),
     ("bid_crit",        "USABLE",      "Bidding criterion is contractual — known at award"),
     ("IDA",             "USABLE",      "WB IDA eligibility classification at FCY"),
     ("UP",              "USABLE",      "Unsolicited proposal flag — known at award"),
@@ -62,7 +64,6 @@ AUDIT_TABLE = pd.DataFrame([
     ("private",         "USABLE",      "Private investment share — deal structuring, known at close"),
     ("numberb",         "EXCLUDED",    ">88% missing; would require imputing nearly the entire column"),
     ("pcapacity",       "EXCLUDED",    "Investment per capacity unit — requires final capacity data, potentially post-FCY"),
-    ("technol",         "EXCLUDED",    ">61% missing — exceeds 50% threshold from EDA missingness analysis"),
     ("PRS",             "EXCLUDED",    "Data quality score assigned by PPI researchers post-hoc — not observable at FCY"),
 ], columns=["column", "classification", "rationale"])
 
@@ -396,10 +397,10 @@ def encode_features(df: pd.DataFrame, params: dict) -> pd.DataFrame:
     wgi_cols = list(WGI_SHEETS.values())
     for col in wgi_cols:
         if col in df.columns:
+            df[f"missing_{col}"] = df[col].isna().astype(int)
             reg_means = params["wgi_regional_means"].get(col, {})
             df[col] = df[col].fillna(df["Region"].map(reg_means))
             df[col] = df[col].fillna(params["wgi_global_medians"].get(col, 0.0))
-            df[f"missing_{col}"] = df[col].isna().astype(int)
 
     # ── Macro: fill with train median ───────────────────────────────────
     for col in ["energy_idx", "metals_idx", "treasury_10y"]:
@@ -451,9 +452,19 @@ def encode_features(df: pd.DataFrame, params: dict) -> pd.DataFrame:
 DROP_COLS = [
     "ID", "split", "status_n", "country", "name",
     "numberb", "pcapacity", "PRS", "technol",  # excluded per audit
-    "investment", "private",                    # replaced by log_investment, private (numeric)
+    "investment",                               # replaced by log_investment
     "ssector",                                  # replaced by ssector_grouped one-hot
 ]
+
+
+def save_app_feature_artifacts(params: dict, feature_cols: list[str]) -> None:
+    """Persist inference metadata consumed by src/app/predictor.py."""
+    with open(MDL_DIR / "impute_params.pkl", "wb") as f:
+        pickle.dump(params, f)
+    with open(MDL_DIR / "feature_cols.json", "w") as f:
+        json.dump(feature_cols, f, indent=2)
+    print("  Saved: models/impute_params.pkl")
+    print("  Saved: models/feature_cols.json")
 
 
 def build_features(force: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -521,6 +532,8 @@ def build_features(force: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     print("\n─── Step 9: Save ─────────────────────────────────────────────")
     train.to_parquet(out_train, index=False)
     test.to_parquet(out_test,  index=False)
+    final_feature_cols = [c for c in train.columns if c not in ("FCY", "target")]
+    save_app_feature_artifacts(params, final_feature_cols)
 
     print(f"  features_train.parquet: {train.shape}")
     print(f"  features_test.parquet:  {test.shape}")
@@ -562,7 +575,7 @@ def summary_report(train: pd.DataFrame, test: pd.DataFrame) -> None:
     train_rate = train["target"].mean()
     test_rate  = test["target"].mean()
     if test_rate < train_rate * 0.3:
-        print(f"\n  ⚠  WARNING: Test-set distress rate ({test_rate*100:.1f}%) is very low "
+        print(f"\n  WARNING: Test-set distress rate ({test_rate*100:.1f}%) is very low "
               f"vs. train ({train_rate*100:.1f}%). This reflects the 2015-2017 "
               f"reporting-lag issue identified in EDA. Evaluate model on test-set "
               f"precision/recall carefully — strong AUC may partly reflect the "

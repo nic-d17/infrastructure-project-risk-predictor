@@ -26,7 +26,6 @@ from src.app.predictor import (
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="Infrastructure Project Risk Predictor",
-    page_icon="🏗",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -79,10 +78,10 @@ distress rate reflecting the PPI reporting lag, not genuine absence of risk.
 st.markdown("# Infrastructure Project Risk Predictor")
 st.markdown(
     "Estimates probability of project distress within 7 years of financial close, "
-    "trained on 11,640 World Bank PPI infrastructure projects across 137 countries (1990–2024)."
+    "trained on 11,640 World Bank PPI infrastructure projects across 133 countries (1990–2024)."
 )
 if st.button("Methodology & model details", key="meth_btn"):
-    st.info("Open the sidebar (top-left ▶) for the full methodology explainer.", icon="ℹ️")
+    st.info("Open the sidebar from the top left for the full methodology explainer.")
 
 st.markdown("---")
 
@@ -101,6 +100,7 @@ WIDGET_DEFAULTS = {
     "type_sel":       "Greenfield project",
     "investment_sel": 500.0,
     "period_sel":     25.0,
+    "private_sel":    100.0,
     "cam_sel":        "Competitive bidding",
     "bid_sel":        "Lowest tariff",
     "ggc_sel":        "Federal",
@@ -120,6 +120,7 @@ EXAMPLE_KEY_MAP = {
     "type":         "type_sel",
     "investment":   "investment_sel",
     "period":       "period_sel",
+    "private":      "private_sel",
     "CAM":          "cam_sel",
     "bid_crit":     "bid_sel",
     "GGC":          "ggc_sel",
@@ -143,7 +144,7 @@ for i, (name, vals) in enumerate(EXAMPLE_PROJECTS.items()):
         for field, wkey in EXAMPLE_KEY_MAP.items():
             raw = vals.get(field)
             # number_input cannot hold NaN — map to 0.0
-            if wkey in ("investment_sel", "period_sel"):
+            if wkey in ("investment_sel", "period_sel", "private_sel"):
                 raw = float(raw) if (raw is not None and not (isinstance(raw, float) and np.isnan(raw))) else 0.0
             elif wkey == "fcy_sel":
                 raw = int(raw)
@@ -260,7 +261,7 @@ with left:
         with d_col4:
             mls = st.selectbox("Multilateral lending support", ["With MLS", "Without MLS"], key="mls_sel")
 
-        d_col5, d_col6 = st.columns(2)
+        d_col5, d_col6, d_col7 = st.columns(3)
         with d_col5:
             bs = st.selectbox("Bond structure", ["With BLS", "Without BLS"], key="bs_sel")
 
@@ -271,6 +272,15 @@ with left:
                 max_value=99.0,
                 step=1.0,
                 key="period_sel",
+            )
+
+        with d_col7:
+            private = st.number_input(
+                "Private investment share (%)",
+                min_value=0.0,
+                max_value=100.0,
+                step=1.0,
+                key="private_sel",
             )
 
         d_col7, d_col8, d_col9 = st.columns(3)
@@ -334,6 +344,7 @@ with right:
             "type":            ptype,
             "investment":      float(investment) if investment > 0 else np.nan,
             "period":          float(period) if period > 0 else np.nan,
+            "private":         float(private),
             "CAM":             cam,
             "bid_crit":        bid_crit,
             "GGC":             ggc,
@@ -392,7 +403,6 @@ with right:
         st.info(
             "Fill in the project inputs on the left and click **Predict distress probability**, "
             "or load one of the example projects above.",
-            icon="👆",
         )
 
 # ── Footer ─────────────────────────────────────────────────────────────────────
