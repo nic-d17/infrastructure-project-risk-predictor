@@ -1,0 +1,9 @@
+category,mean_abs_shap,pct_of_total,n_features
+Governance (WGI),0.129634,24.371723,12
+Project Type / Structure,0.095199,17.897805,13
+Macro,0.083863,15.766547,3
+Contract / Procurement,0.066144,12.435378,22
+Size / Investment,0.043452,8.169116,4
+Sector,0.040183,7.554469,19
+Cohort (temporal),0.037138,6.982156,3
+Geography,0.036291,6.822806,12

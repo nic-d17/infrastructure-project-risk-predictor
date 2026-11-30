@@ -1,0 +1,6 @@
+sector,n,n_pos,distress_rate,auc,reported
+Energy,4883,345,0.070653,0.961628,True
+Transport,1950,132,0.067692,0.876688,True
+Water and sewerage,974,79,0.081109,0.89529,True
+ICT,508,52,0.102362,0.813976,True
+Municipal Solid Waste,120,0,0.0,,False

@@ -1,0 +1,5 @@
+bucket,calibrated_range,n,pct_of_projects,distress_count,distress_rate,share_of_all_distress_pct,mean_pred_calibrated
+Low,"[0.00, 0.05)",6198,73.479549,57,0.009197,9.375,0.009413
+Moderate,"[0.05, 0.15)",1286,15.245999,96,0.07465,15.789474,0.086629
+Elevated,"[0.15, 0.30)",456,5.406046,104,0.22807,17.105263,0.205893
+High,"[0.30, 1.00)",495,5.868405,351,0.709091,57.730263,0.695306

@@ -1,0 +1,869 @@
+{
+  "metadata": {
+    "generated_utc": "2026-11-30T20:22:20+00:00",
+    "python": "3.13.7",
+    "sklearn": "1.8.0",
+    "numpy": "2.4.4",
+    "pandas": "3.0.2",
+    "n_features": 88,
+    "n_train": 8435,
+    "n_train_pos": 608,
+    "train_base_rate": 0.0721,
+    "train_fcy_range": [
+      1990,
+      2014
+    ],
+    "cv": "StratifiedKFold(n_splits=5, shuffle=True, random_state=42)",
+    "random_state": 42,
+    "rf_baseline_params": {
+      "n_estimators": 300,
+      "random_state": 42,
+      "class_weight": "balanced",
+      "n_jobs": -1
+    },
+    "rf_tuned_params": {
+      "n_estimators": 900,
+      "max_features": "sqrt",
+      "criterion": "entropy",
+      "class_weight": "balanced_subsample",
+      "min_impurity_decrease": 3e-06,
+      "random_state": 42,
+      "n_jobs": 1
+    },
+    "n_jobs_note": "RF n_jobs overridden to -1 for evaluation; RF output is determined by random_state, not n_jobs.",
+    "calibration_params": {
+      "method": "platt_logit_sigmoid",
+      "coef": 0.8503067105070106,
+      "intercept": -0.24951518363837796,
+      "cv": 5,
+      "base_rate": 0.07208061647895672
+    },
+    "deployed_model": "models/best_model_uncalibrated.pkl + models/calibration_params.json",
+    "runtime_seconds": 34.8441
+  },
+  "cv": {
+    "Constant baseline": {
+      "auc_mean": 0.5,
+      "auc_std": 0.0,
+      "brier_mean": 0.0669,
+      "brier_std": 0.0,
+      "pr_auc_mean": 0.0721,
+      "pr_auc_std": 0.0,
+      "fold_auc": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "fold_brier": [
+        0.0666,
+        0.0666,
+        0.0671,
+        0.0671,
+        0.0671
+      ],
+      "fold_pr_auc": [
+        0.0717,
+        0.0717,
+        0.0723,
+        0.0723,
+        0.0723
+      ],
+      "note": "Headline values computed as in modeling_script.run_baselines; per-fold Brier uses the training-fold base rate."
+    },
+    "Logistic Regression": {
+      "auc_mean": 0.8272,
+      "auc_std": 0.0111,
+      "brier_mean": 0.1598,
+      "brier_std": 0.0039,
+      "pr_auc_mean": 0.3354,
+      "pr_auc_std": 0.0123,
+      "fold_auc": [
+        0.8123,
+        0.8367,
+        0.8422,
+        0.8184,
+        0.8263
+      ],
+      "fold_brier": [
+        0.1537,
+        0.1575,
+        0.164,
+        0.164,
+        0.1599
+      ],
+      "fold_pr_auc": [
+        0.3327,
+        0.3418,
+        0.3557,
+        0.3249,
+        0.3218
+      ],
+      "pooled_oof_auc": 0.8275,
+      "pooled_oof_brier": 0.1598,
+      "pooled_oof_pr_auc": 0.3302
+    },
+    "Random Forest": {
+      "auc_mean": 0.9296,
+      "auc_std": 0.0087,
+      "brier_mean": 0.0344,
+      "brier_std": 0.0023,
+      "pr_auc_mean": 0.7182,
+      "pr_auc_std": 0.0303,
+      "fold_auc": [
+        0.9225,
+        0.9323,
+        0.9453,
+        0.9265,
+        0.9215
+      ],
+      "fold_brier": [
+        0.0372,
+        0.0317,
+        0.0315,
+        0.0354,
+        0.036
+      ],
+      "fold_pr_auc": [
+        0.6768,
+        0.7479,
+        0.758,
+        0.7075,
+        0.7006
+      ],
+      "pooled_oof_auc": 0.9299,
+      "pooled_oof_brier": 0.0344,
+      "pooled_oof_pr_auc": 0.7179
+    },
+    "Random Forest (tuned)": {
+      "auc_mean": 0.9342,
+      "auc_std": 0.0091,
+      "brier_mean": 0.0342,
+      "brier_std": 0.0023,
+      "pr_auc_mean": 0.7236,
+      "pr_auc_std": 0.0294,
+      "fold_auc": [
+        0.9267,
+        0.9402,
+        0.9492,
+        0.9258,
+        0.9293
+      ],
+      "fold_brier": [
+        0.0369,
+        0.0314,
+        0.0315,
+        0.0353,
+        0.036
+      ],
+      "fold_pr_auc": [
+        0.6845,
+        0.7564,
+        0.7592,
+        0.7126,
+        0.7053
+      ],
+      "pooled_oof_auc": 0.9343,
+      "pooled_oof_brier": 0.0342,
+      "pooled_oof_pr_auc": 0.7232
+    }
+  },
+  "headline": {
+    "tuned_rf_auc": 0.9342,
+    "auc_lift_vs_random": 0.4342,
+    "auc_lift_vs_logistic": 0.1071,
+    "auc_lift_vs_rf_baseline": 0.0046,
+    "pr_auc_lift_vs_constant": 10.0387
+  },
+  "oof_tuned_rf": {
+    "pooled_auc": 0.9343,
+    "brier_uncalibrated": 0.0342,
+    "brier_calibrated": 0.0342,
+    "mean_pred_calibrated": 0.0721,
+    "ece_10_quantile_bins": 0.0048,
+    "calibration_note": "Platt parameters were fit on these same OOF probabilities, so calibrated OOF metrics are in-sample for the 2-parameter calibrator.",
+    "decile_lift": [
+      {
+        "decile": 1,
+        "n": 844,
+        "distress_count": 433,
+        "distress_rate": 0.513,
+        "lift_vs_base_rate": 7.1175,
+        "cum_distress_captured_pct": 71.2171,
+        "cum_projects_pct": 10.0059,
+        "mean_pred_calibrated": 0.4987,
+        "min_pred_calibrated": 0.1711,
+        "max_pred_calibrated": 0.9993
+      },
+      {
+        "decile": 2,
+        "n": 843,
+        "distress_count": 91,
+        "distress_rate": 0.1079,
+        "lift_vs_base_rate": 1.4976,
+        "cum_distress_captured_pct": 86.1842,
+        "cum_projects_pct": 20.0,
+        "mean_pred_calibrated": 0.1127,
+        "min_pred_calibrated": 0.075,
+        "max_pred_calibrated": 0.171
+      },
+      {
+        "decile": 3,
+        "n": 844,
+        "distress_count": 36,
+        "distress_rate": 0.0427,
+        "lift_vs_base_rate": 0.5918,
+        "cum_distress_captured_pct": 92.1053,
+        "cum_projects_pct": 30.0059,
+        "mean_pred_calibrated": 0.0553,
+        "min_pred_calibrated": 0.0394,
+        "max_pred_calibrated": 0.075
+      },
+      {
+        "decile": 4,
+        "n": 843,
+        "distress_count": 21,
+        "distress_rate": 0.0249,
+        "lift_vs_base_rate": 0.3456,
+        "cum_distress_captured_pct": 95.5592,
+        "cum_projects_pct": 40.0,
+        "mean_pred_calibrated": 0.0289,
+        "min_pred_calibrated": 0.0204,
+        "max_pred_calibrated": 0.0393
+      },
+      {
+        "decile": 5,
+        "n": 844,
+        "distress_count": 10,
+        "distress_rate": 0.0118,
+        "lift_vs_base_rate": 0.1644,
+        "cum_distress_captured_pct": 97.2039,
+        "cum_projects_pct": 50.0059,
+        "mean_pred_calibrated": 0.0145,
+        "min_pred_calibrated": 0.0096,
+        "max_pred_calibrated": 0.0204
+      },
+      {
+        "decile": 6,
+        "n": 843,
+        "distress_count": 8,
+        "distress_rate": 0.0095,
+        "lift_vs_base_rate": 0.1317,
+        "cum_distress_captured_pct": 98.5197,
+        "cum_projects_pct": 60.0,
+        "mean_pred_calibrated": 0.0068,
+        "min_pred_calibrated": 0.0043,
+        "max_pred_calibrated": 0.0095
+      },
+      {
+        "decile": 7,
+        "n": 844,
+        "distress_count": 4,
+        "distress_rate": 0.0047,
+        "lift_vs_base_rate": 0.0658,
+        "cum_distress_captured_pct": 99.1776,
+        "cum_projects_pct": 70.0059,
+        "mean_pred_calibrated": 0.003,
+        "min_pred_calibrated": 0.0022,
+        "max_pred_calibrated": 0.0043
+      },
+      {
+        "decile": 8,
+        "n": 843,
+        "distress_count": 0,
+        "distress_rate": 0.0,
+        "lift_vs_base_rate": 0.0,
+        "cum_distress_captured_pct": 99.1776,
+        "cum_projects_pct": 80.0,
+        "mean_pred_calibrated": 0.0004,
+        "min_pred_calibrated": 0.0,
+        "max_pred_calibrated": 0.0022
+      },
+      {
+        "decile": 9,
+        "n": 844,
+        "distress_count": 3,
+        "distress_rate": 0.0036,
+        "lift_vs_base_rate": 0.0493,
+        "cum_distress_captured_pct": 99.6711,
+        "cum_projects_pct": 90.0059,
+        "mean_pred_calibrated": 0.0,
+        "min_pred_calibrated": 0.0,
+        "max_pred_calibrated": 0.0
+      },
+      {
+        "decile": 10,
+        "n": 843,
+        "distress_count": 2,
+        "distress_rate": 0.0024,
+        "lift_vs_base_rate": 0.0329,
+        "cum_distress_captured_pct": 100.0,
+        "cum_projects_pct": 100.0,
+        "mean_pred_calibrated": 0.0,
+        "min_pred_calibrated": 0.0,
+        "max_pred_calibrated": 0.0
+      }
+    ],
+    "topk_capture": [
+      {
+        "top_pct": 5,
+        "n_flagged": 422,
+        "distress_caught": 328,
+        "total_distress": 608,
+        "share_of_distress_caught_pct": 53.9474,
+        "precision_in_top": 0.7773,
+        "lift_vs_base_rate": 10.7831
+      },
+      {
+        "top_pct": 10,
+        "n_flagged": 844,
+        "distress_caught": 433,
+        "total_distress": 608,
+        "share_of_distress_caught_pct": 71.2171,
+        "precision_in_top": 0.513,
+        "lift_vs_base_rate": 7.1175
+      },
+      {
+        "top_pct": 20,
+        "n_flagged": 1687,
+        "distress_caught": 524,
+        "total_distress": 608,
+        "share_of_distress_caught_pct": 86.1842,
+        "precision_in_top": 0.3106,
+        "lift_vs_base_rate": 4.3092
+      }
+    ],
+    "thresholds": [
+      {
+        "threshold_calibrated": 0.05,
+        "note": "app Moderate cut-off",
+        "n_flagged": 2237,
+        "flagged_pct": 26.5205,
+        "tp": 551,
+        "fp": 1686,
+        "fn": 57,
+        "precision": 0.2463,
+        "recall": 0.9062,
+        "f1": 0.3873
+      },
+      {
+        "threshold_calibrated": 0.0721,
+        "note": "train base rate",
+        "n_flagged": 1733,
+        "flagged_pct": 20.5453,
+        "tp": 525,
+        "fp": 1208,
+        "fn": 83,
+        "precision": 0.3029,
+        "recall": 0.8635,
+        "f1": 0.4485
+      },
+      {
+        "threshold_calibrated": 0.1,
+        "note": "",
+        "n_flagged": 1354,
+        "flagged_pct": 16.0522,
+        "tp": 499,
+        "fp": 855,
+        "fn": 109,
+        "precision": 0.3685,
+        "recall": 0.8207,
+        "f1": 0.5087
+      },
+      {
+        "threshold_calibrated": 0.15,
+        "note": "app Elevated cut-off",
+        "n_flagged": 951,
+        "flagged_pct": 11.2745,
+        "tp": 455,
+        "fp": 496,
+        "fn": 153,
+        "precision": 0.4784,
+        "recall": 0.7484,
+        "f1": 0.5837
+      },
+      {
+        "threshold_calibrated": 0.2,
+        "note": "",
+        "n_flagged": 703,
+        "flagged_pct": 8.3343,
+        "tp": 408,
+        "fp": 295,
+        "fn": 200,
+        "precision": 0.5804,
+        "recall": 0.6711,
+        "f1": 0.6224
+      },
+      {
+        "threshold_calibrated": 0.3,
+        "note": "app High cut-off",
+        "n_flagged": 495,
+        "flagged_pct": 5.8684,
+        "tp": 351,
+        "fp": 144,
+        "fn": 257,
+        "precision": 0.7091,
+        "recall": 0.5773,
+        "f1": 0.6364
+      },
+      {
+        "threshold_calibrated": 0.5,
+        "note": "",
+        "n_flagged": 337,
+        "flagged_pct": 3.9953,
+        "tp": 294,
+        "fp": 43,
+        "fn": 314,
+        "precision": 0.8724,
+        "recall": 0.4836,
+        "f1": 0.6222
+      }
+    ],
+    "threshold_note": "Thresholds applied to calibrated P(distress). App buckets (src/app/predictor.py::risk_bucket, applied to calibrated_prob in streamlit_app.py): Low <0.05, Moderate 0.05-0.15, Elevated 0.15-0.30, High >=0.30.",
+    "risk_buckets": [
+      {
+        "bucket": "Low",
+        "calibrated_range": "[0.00, 0.05)",
+        "n": 6198,
+        "pct_of_projects": 73.4795,
+        "distress_count": 57,
+        "distress_rate": 0.0092,
+        "share_of_all_distress_pct": 9.375,
+        "mean_pred_calibrated": 0.0094
+      },
+      {
+        "bucket": "Moderate",
+        "calibrated_range": "[0.05, 0.15)",
+        "n": 1286,
+        "pct_of_projects": 15.246,
+        "distress_count": 96,
+        "distress_rate": 0.0747,
+        "share_of_all_distress_pct": 15.7895,
+        "mean_pred_calibrated": 0.0866
+      },
+      {
+        "bucket": "Elevated",
+        "calibrated_range": "[0.15, 0.30)",
+        "n": 456,
+        "pct_of_projects": 5.406,
+        "distress_count": 104,
+        "distress_rate": 0.2281,
+        "share_of_all_distress_pct": 17.1053,
+        "mean_pred_calibrated": 0.2059
+      },
+      {
+        "bucket": "High",
+        "calibrated_range": "[0.30, 1.00)",
+        "n": 495,
+        "pct_of_projects": 5.8684,
+        "distress_count": 351,
+        "distress_rate": 0.7091,
+        "share_of_all_distress_pct": 57.7303,
+        "mean_pred_calibrated": 0.6953
+      }
+    ],
+    "calibration_table": [
+      {
+        "bin": 1,
+        "n": 844,
+        "mean_pred_calibrated": 0.0,
+        "observed_rate": 0.0,
+        "distress_count": 0,
+        "min_pred": 0.0,
+        "max_pred": 0.0,
+        "abs_gap": 0.0
+      },
+      {
+        "bin": 2,
+        "n": 843,
+        "mean_pred_calibrated": 0.0,
+        "observed_rate": 0.0047,
+        "distress_count": 4,
+        "min_pred": 0.0,
+        "max_pred": 0.0,
+        "abs_gap": 0.0047
+      },
+      {
+        "bin": 3,
+        "n": 844,
+        "mean_pred_calibrated": 0.0004,
+        "observed_rate": 0.0012,
+        "distress_count": 1,
+        "min_pred": 0.0,
+        "max_pred": 0.0022,
+        "abs_gap": 0.0008
+      },
+      {
+        "bin": 4,
+        "n": 843,
+        "mean_pred_calibrated": 0.003,
+        "observed_rate": 0.0047,
+        "distress_count": 4,
+        "min_pred": 0.0022,
+        "max_pred": 0.0043,
+        "abs_gap": 0.0018
+      },
+      {
+        "bin": 5,
+        "n": 844,
+        "mean_pred_calibrated": 0.0068,
+        "observed_rate": 0.0095,
+        "distress_count": 8,
+        "min_pred": 0.0043,
+        "max_pred": 0.0096,
+        "abs_gap": 0.0026
+      },
+      {
+        "bin": 6,
+        "n": 843,
+        "mean_pred_calibrated": 0.0145,
+        "observed_rate": 0.0119,
+        "distress_count": 10,
+        "min_pred": 0.0096,
+        "max_pred": 0.0204,
+        "abs_gap": 0.0026
+      },
+      {
+        "bin": 7,
+        "n": 843,
+        "mean_pred_calibrated": 0.0289,
+        "observed_rate": 0.0249,
+        "distress_count": 21,
+        "min_pred": 0.0204,
+        "max_pred": 0.0393,
+        "abs_gap": 0.004
+      },
+      {
+        "bin": 8,
+        "n": 844,
+        "mean_pred_calibrated": 0.0553,
+        "observed_rate": 0.0427,
+        "distress_count": 36,
+        "min_pred": 0.0394,
+        "max_pred": 0.075,
+        "abs_gap": 0.0127
+      },
+      {
+        "bin": 9,
+        "n": 843,
+        "mean_pred_calibrated": 0.1127,
+        "observed_rate": 0.1079,
+        "distress_count": 91,
+        "min_pred": 0.075,
+        "max_pred": 0.171,
+        "abs_gap": 0.0047
+      },
+      {
+        "bin": 10,
+        "n": 844,
+        "mean_pred_calibrated": 0.4987,
+        "observed_rate": 0.513,
+        "distress_count": 433,
+        "min_pred": 0.1711,
+        "max_pred": 0.9993,
+        "abs_gap": 0.0144
+      }
+    ],
+    "auc_by_sector": [
+      {
+        "sector": "Energy",
+        "n": 4883,
+        "n_pos": 345,
+        "distress_rate": 0.0707,
+        "auc": 0.9616,
+        "reported": true
+      },
+      {
+        "sector": "Transport",
+        "n": 1950,
+        "n_pos": 132,
+        "distress_rate": 0.0677,
+        "auc": 0.8767,
+        "reported": true
+      },
+      {
+        "sector": "Water and sewerage",
+        "n": 974,
+        "n_pos": 79,
+        "distress_rate": 0.0811,
+        "auc": 0.8953,
+        "reported": true
+      },
+      {
+        "sector": "ICT",
+        "n": 508,
+        "n_pos": 52,
+        "distress_rate": 0.1024,
+        "auc": 0.814,
+        "reported": true
+      },
+      {
+        "sector": "Municipal Solid Waste",
+        "n": 120,
+        "n_pos": 0,
+        "distress_rate": 0.0,
+        "auc": null,
+        "reported": false
+      }
+    ],
+    "auc_by_region": [
+      {
+        "region": "LAC",
+        "n": 3338,
+        "n_pos": 366,
+        "distress_rate": 0.1096,
+        "auc": 0.9626,
+        "reported": true
+      },
+      {
+        "region": "EAP",
+        "n": 2138,
+        "n_pos": 101,
+        "distress_rate": 0.0472,
+        "auc": 0.917,
+        "reported": true
+      },
+      {
+        "region": "SAR",
+        "n": 1265,
+        "n_pos": 41,
+        "distress_rate": 0.0324,
+        "auc": 0.8072,
+        "reported": true
+      },
+      {
+        "region": "ECA",
+        "n": 1061,
+        "n_pos": 39,
+        "distress_rate": 0.0368,
+        "auc": 0.9184,
+        "reported": true
+      },
+      {
+        "region": "AFR",
+        "n": 482,
+        "n_pos": 54,
+        "distress_rate": 0.112,
+        "auc": 0.8253,
+        "reported": true
+      },
+      {
+        "region": "MENA",
+        "n": 151,
+        "n_pos": 7,
+        "distress_rate": 0.0464,
+        "auc": null,
+        "reported": false
+      }
+    ],
+    "subgroup_note": "AUC reported only where n_pos >= 10."
+  },
+  "holdout": {
+    "fcy_range": [
+      2015,
+      2017
+    ],
+    "n": 1048,
+    "n_pos": 1,
+    "observed_rate": 0.001,
+    "mean_pred_uncalibrated": 0.038,
+    "mean_pred_calibrated": 0.0465,
+    "median_pred_calibrated": 0.0414,
+    "brier_calibrated": 0.0036,
+    "auc_uncalibrated": 0.9284,
+    "auc_note": "Computed on only 1 positive(s); NOT statistically meaningful. The 2015-2017 cohort shows ~0.1% distress because of PPI reporting lag (distress has not yet been observed/recorded), so this holdout is a sanity check on score distribution, not a performance estimate.",
+    "positive_cases": [
+      {
+        "FCY": 2017,
+        "pred_calibrated": 0.0823,
+        "risk_bucket": "Moderate",
+        "rank_pct_from_top": 7.1565
+      }
+    ],
+    "risk_buckets": [
+      {
+        "bucket": "Low",
+        "calibrated_range": "[0.00, 0.05)",
+        "n": 656,
+        "pct_of_projects": 62.5954,
+        "distress_count": 0,
+        "distress_rate": 0.0,
+        "share_of_all_distress_pct": 0.0,
+        "mean_pred_calibrated": 0.0323
+      },
+      {
+        "bucket": "Moderate",
+        "calibrated_range": "[0.05, 0.15)",
+        "n": 386,
+        "pct_of_projects": 36.8321,
+        "distress_count": 1,
+        "distress_rate": 0.0026,
+        "share_of_all_distress_pct": 100.0,
+        "mean_pred_calibrated": 0.0685
+      },
+      {
+        "bucket": "Elevated",
+        "calibrated_range": "[0.15, 0.30)",
+        "n": 6,
+        "pct_of_projects": 0.5725,
+        "distress_count": 0,
+        "distress_rate": 0.0,
+        "share_of_all_distress_pct": 0.0,
+        "mean_pred_calibrated": 0.183
+      },
+      {
+        "bucket": "High",
+        "calibrated_range": "[0.30, 1.00)",
+        "n": 0,
+        "pct_of_projects": 0.0,
+        "distress_count": 0,
+        "distress_rate": null,
+        "share_of_all_distress_pct": 0.0,
+        "mean_pred_calibrated": null
+      }
+    ]
+  },
+  "shap": {
+    "source": "models/shap_values_train.npy (stratified 600-row train sample, TreeExplainer on deployed RF); categories from notebooks/shap_script.assign_category",
+    "n_rows": 600,
+    "category_shares": [
+      {
+        "category": "Governance (WGI)",
+        "mean_abs_shap": 0.1296,
+        "pct_of_total": 24.3717,
+        "n_features": 12
+      },
+      {
+        "category": "Project Type / Structure",
+        "mean_abs_shap": 0.0952,
+        "pct_of_total": 17.8978,
+        "n_features": 13
+      },
+      {
+        "category": "Macro",
+        "mean_abs_shap": 0.0839,
+        "pct_of_total": 15.7665,
+        "n_features": 3
+      },
+      {
+        "category": "Contract / Procurement",
+        "mean_abs_shap": 0.0661,
+        "pct_of_total": 12.4354,
+        "n_features": 22
+      },
+      {
+        "category": "Size / Investment",
+        "mean_abs_shap": 0.0435,
+        "pct_of_total": 8.1691,
+        "n_features": 4
+      },
+      {
+        "category": "Sector",
+        "mean_abs_shap": 0.0402,
+        "pct_of_total": 7.5545,
+        "n_features": 19
+      },
+      {
+        "category": "Cohort (temporal)",
+        "mean_abs_shap": 0.0371,
+        "pct_of_total": 6.9822,
+        "n_features": 3
+      },
+      {
+        "category": "Geography",
+        "mean_abs_shap": 0.0363,
+        "pct_of_total": 6.8228,
+        "n_features": 12
+      }
+    ],
+    "top10_features": [
+      {
+        "rank": 1,
+        "feature": "treasury_10y",
+        "mean_abs_shap": 0.0314,
+        "category": "Macro",
+        "pct_of_total": 5.8985
+      },
+      {
+        "rank": 2,
+        "feature": "wgi_regulatory_quality",
+        "mean_abs_shap": 0.0304,
+        "category": "Governance (WGI)",
+        "pct_of_total": 5.7069
+      },
+      {
+        "rank": 3,
+        "feature": "energy_idx",
+        "mean_abs_shap": 0.0287,
+        "category": "Macro",
+        "pct_of_total": 5.3959
+      },
+      {
+        "rank": 4,
+        "feature": "log_investment",
+        "mean_abs_shap": 0.0286,
+        "category": "Size / Investment",
+        "pct_of_total": 5.373
+      },
+      {
+        "rank": 5,
+        "feature": "metals_idx",
+        "mean_abs_shap": 0.0238,
+        "category": "Macro",
+        "pct_of_total": 4.4721
+      },
+      {
+        "rank": 6,
+        "feature": "wgi_gov_effectiveness",
+        "mean_abs_shap": 0.0222,
+        "category": "Governance (WGI)",
+        "pct_of_total": 4.1657
+      },
+      {
+        "rank": 7,
+        "feature": "fcy_cohort_pre-2000",
+        "mean_abs_shap": 0.0219,
+        "category": "Cohort (temporal)",
+        "pct_of_total": 4.117
+      },
+      {
+        "rank": 8,
+        "feature": "wgi_political_stability",
+        "mean_abs_shap": 0.0199,
+        "category": "Governance (WGI)",
+        "pct_of_total": 3.7371
+      },
+      {
+        "rank": 9,
+        "feature": "wgi_rule_of_law",
+        "mean_abs_shap": 0.0195,
+        "category": "Governance (WGI)",
+        "pct_of_total": 3.6592
+      },
+      {
+        "rank": 10,
+        "feature": "wgi_voice_accountability",
+        "mean_abs_shap": 0.0164,
+        "category": "Governance (WGI)",
+        "pct_of_total": 3.0864
+      }
+    ]
+  },
+  "files_written": [
+    "reports/figures/05_decile_lift.png",
+    "reports/figures/05_precision_recall.png",
+    "reports/results/cv_metrics.csv",
+    "reports/results/decile_lift.csv",
+    "reports/results/topk_capture.csv",
+    "reports/results/threshold_metrics.csv",
+    "reports/results/risk_buckets_oof.csv",
+    "reports/results/calibration_table.csv",
+    "reports/results/auc_by_sector.csv",
+    "reports/results/auc_by_region.csv",
+    "reports/results/holdout_risk_buckets.csv",
+    "reports/results/shap_categories.csv",
+    "reports/results/shap_features.csv",
+    "reports/results/metrics.json"
+  ]
+}

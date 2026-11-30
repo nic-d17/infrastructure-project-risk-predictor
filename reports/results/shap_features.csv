@@ -1,0 +1,89 @@
+rank,feature,mean_abs_shap,category,pct_of_total
+1,treasury_10y,0.031375,Macro,5.898539
+2,wgi_regulatory_quality,0.030356,Governance (WGI),5.706949
+3,energy_idx,0.028701,Macro,5.395926
+4,log_investment,0.028579,Size / Investment,5.372993
+5,metals_idx,0.023787,Macro,4.472082
+6,wgi_gov_effectiveness,0.022157,Governance (WGI),4.165654
+7,fcy_cohort_pre-2000,0.021899,Cohort (temporal),4.117027
+8,wgi_political_stability,0.019878,Governance (WGI),3.737088
+9,wgi_rule_of_law,0.019464,Governance (WGI),3.659234
+10,wgi_voice_accountability,0.016417,Governance (WGI),3.086448
+11,period,0.014765,Project Type / Structure,2.775782
+12,int_sect_x_type,0.014488,Project Type / Structure,2.72375
+13,wgi_control_corruption,0.014449,Governance (WGI),2.716372
+14,fcy_cohort_2008-2014,0.012623,Cohort (temporal),2.373193
+15,int_cam_x_sector,0.01223,Contract / Procurement,2.299226
+16,type_Greenfield project,0.011329,Project Type / Structure,2.129918
+17,is_greenfield,0.011176,Project Type / Structure,2.101169
+18,private,0.010133,Size / Investment,1.905066
+19,type_Brownfield,0.009961,Project Type / Structure,1.872722
+20,MLS_Without MLS,0.009548,Project Type / Structure,1.795088
+21,MLS_With MLS,0.009409,Project Type / Structure,1.769008
+22,bid_crit_Not Available,0.009098,Contract / Procurement,1.710467
+23,GGC_Federal,0.009015,Contract / Procurement,1.694771
+24,int_reg_x_coh,0.008838,Geography,1.661508
+25,bid_crit_Not Applicable,0.007693,Contract / Procurement,1.446256
+26,missing_period,0.007181,Project Type / Structure,1.350146
+27,Region_LAC,0.006848,Geography,1.287416
+28,CAM_MISSING,0.006469,Contract / Procurement,1.216285
+29,income_Upper middle income,0.005879,Geography,1.105273
+30,sector_Energy,0.005041,Sector,0.947732
+31,ssector_grouped_Electricity,0.004702,Sector,0.883949
+32,bid_crit_Highest price paid to government,0.004596,Contract / Procurement,0.864106
+33,sector_Water and sewerage,0.004002,Sector,0.752366
+34,is_ppp,0.003627,Project Type / Structure,0.681817
+35,ssector_grouped_Railroads,0.003348,Sector,0.629511
+36,CAM_Competitive bidding,0.003275,Contract / Procurement,0.61563
+37,income_Lower middle income,0.003267,Geography,0.614147
+38,Region_AFR,0.003193,Geography,0.600325
+39,GGC_MISSING,0.003188,Contract / Procurement,0.599345
+40,type_Divestiture,0.003176,Project Type / Structure,0.597125
+41,ssector_grouped_Seaports,0.00314,Sector,0.590365
+42,missing_investment,0.003054,Size / Investment,0.574244
+43,sector_Transport,0.002825,Sector,0.531055
+44,GGC_State/Provincial,0.002781,Contract / Procurement,0.522782
+45,fcy_cohort_2000-2007,0.002617,Cohort (temporal),0.491936
+46,high_risk_sector,0.00253,Sector,0.475606
+47,ssector_grouped_Natural Gas,0.002458,Sector,0.462122
+48,ssector_grouped_Toll Roads,0.002305,Sector,0.43328
+49,GGC_Local,0.00216,Contract / Procurement,0.406028
+50,income_Low income,0.002153,Geography,0.404751
+51,Region_EAP,0.002104,Geography,0.395493
+52,ssector_grouped_Treatment plant,0.002042,Sector,0.383816
+53,Region_SAR,0.001911,Geography,0.359208
+54,ssector_grouped_Water Utility,0.001825,Sector,0.343137
+55,ssector_grouped_Telecom,0.001701,Sector,0.319723
+56,missing_private,0.001685,Size / Investment,0.316813
+57,sector_ICT,0.001677,Sector,0.315304
+58,Region_ECA,0.001671,Geography,0.314237
+59,is_ict,0.00152,Sector,0.285692
+60,bid_crit_Lowest subsidy required,0.001484,Contract / Procurement,0.279086
+61,missing_wgi_control_corruption,0.001285,Governance (WGI),0.241656
+62,missing_wgi_gov_effectiveness,0.001241,Governance (WGI),0.233293
+63,missing_wgi_political_stability,0.001194,Governance (WGI),0.224542
+64,missing_wgi_rule_of_law,0.001188,Governance (WGI),0.223324
+65,missing_wgi_voice_accountability,0.001051,Governance (WGI),0.197667
+66,ssector_grouped_Airports,0.001009,Sector,0.189657
+67,missing_wgi_regulatory_quality,0.000955,Governance (WGI),0.179496
+68,bid_crit_Lowest tariff,0.000757,Contract / Procurement,0.14236
+69,CAM_License scheme,0.000724,Contract / Procurement,0.136202
+70,CAM_Direct negotiation,0.000595,Contract / Procurement,0.111818
+71,bid_crit_Other,0.000582,Contract / Procurement,0.109433
+72,bid_crit_Lowest government payments,0.000414,Contract / Procurement,0.077893
+73,type_Management and lease contract,0.000399,Project Type / Structure,0.074962
+74,bid_crit_Highest % of revenue share with government,0.000383,Contract / Procurement,0.072011
+75,is_unsolicited,0.000288,Contract / Procurement,0.054172
+76,bid_crit_Lowest cost of construction or operation,0.000283,Contract / Procurement,0.053215
+77,Region_MENA,0.000241,Geography,0.045235
+78,bordercountries,0.000187,Geography,0.035214
+79,bid_crit_Highest new investment,9.9e-05,Contract / Procurement,0.018662
+80,BS_Without BLS,7.5e-05,Project Type / Structure,0.014047
+81,BS_With BLS,6.5e-05,Project Type / Structure,0.01227
+82,sector_Municipal Solid Waste,4.6e-05,Sector,0.008728
+83,CAM_Competitive negotiation,3e-05,Contract / Procurement,0.005629
+84,ssector_grouped_Treatment/ Disposal,9e-06,Sector,0.001651
+85,ssector_grouped_Collection and Transport,2e-06,Sector,0.000399
+86,ssector_grouped_Integrated MSW,2e-06,Sector,0.000378
+87,has_govt_guarantee,0.0,Contract / Procurement,0.0
+88,is_ida_eligible,0.0,Geography,0.0

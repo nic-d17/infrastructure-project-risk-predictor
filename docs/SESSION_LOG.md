@@ -111,3 +111,20 @@ Winner: Random Forest (AUC +0.425 over random, per-fold range 0.893–0.939).
 **Blocked:** Full 100-trial XGBoost/LightGBM rerun was stopped due runtime; prior boosting checks remain documented as robustness context, but the deployed artifact and refreshed reported metrics are RF-based.
 
 **Next task:** Rebuild or manually refresh `03_modeling.ipynb` markdown so the notebook narrative matches the tuned RF deployment results.
+
+---
+
+## Results Write-up — 2026-11-30
+
+**Shipped:**
+- `src/models/evaluate.py` — reproducible evaluation from saved artifacts (`python -m src.models.evaluate`); reproduces the reported 5-fold CV numbers exactly (tuned RF AUC 0.9342 +- 0.0091)
+- `reports/results/` — metrics.json plus CSV tables: decile lift, top-k capture, threshold metrics at the app's risk-bucket cut-offs, calibration, AUC by sector/region, temporal holdout, SHAP categories
+- `reports/figures/` — decile lift / cumulative capture chart, precision-recall curve
+- `docs/RESULTS.md` — full results report; README refreshed (country count corrected to 133, 608 training positives, clone URL, caveats on within-period CV and in-sample calibration)
+- Committed pending pipeline/app changes (private-share feature, missing-WGI flags computed before imputation, technol audit dedupe)
+
+**Headline:** riskiest 10% of deals by model score captures 71.2% of eventual distress (7.1x base rate).
+
+**Blocked:** True out-of-time validation still not possible due to PPI reporting lag on 2015-2017 closes.
+
+**Next task:** Refresh `03_modeling.ipynb` narrative to match tuned-RF results; one-page methodology PDF.

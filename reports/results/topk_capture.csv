@@ -1,0 +1,4 @@
+top_pct,n_flagged,distress_caught,total_distress,share_of_distress_caught_pct,precision_in_top,lift_vs_base_rate
+5,422,328,608,53.947368,0.777251,10.783082
+10,844,433,608,71.217105,0.513033,7.117492
+20,1687,524,608,86.184211,0.310611,4.309211
