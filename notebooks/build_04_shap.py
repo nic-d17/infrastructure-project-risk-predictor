@@ -14,7 +14,12 @@ def code(s): return nbf.v4.new_code_cell(s)
 cells.append(md("""# 04 — SHAP Explainability: PPI Distress Classifier
 **Infrastructure Project Risk Predictor — Random Forest**
 
-This notebook produces all SHAP outputs for the deployed Random Forest model.
+This notebook produces all SHAP outputs for the deployed tuned Random Forest model
+(900 trees, 88 features), using TreeExplainer on a stratified 600-row sample of the training set.
+
+Figures quoted in the markdown match the deployed artifacts and `reports/results/metrics.json`
+(produced by `src/models/evaluate.py`). This notebook only reads `models/`; it never rewrites
+the deployed artifacts.
 
 Sections:
 - **A** — Leakage audit (hard gate: stops if any forbidden feature appears in top 20)
@@ -32,7 +37,7 @@ SHAP values cached at `models/shap_values_train.npy`.
 cells.append(md("## Setup"))
 cells.append(code("""\
 import warnings; warnings.filterwarnings("ignore")
-import sys, os, json, pickle, importlib.util
+import sys, os, json, importlib.util
 from pathlib import Path
 from IPython.display import Image, display
 
@@ -46,6 +51,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import shap
+import joblib
 
 spec = importlib.util.spec_from_file_location("shap_script", NOTEBOOKS_DIR / "shap_script.py")
 ss = importlib.util.module_from_spec(spec)
@@ -55,35 +61,38 @@ spec.loader.exec_module(ss)
 train = pd.read_parquet(ROOT / "data" / "processed" / "features_train.parquet")
 with open(ROOT / "models" / "feature_cols.json") as f:
     feature_cols = json.load(f)
-with open(ROOT / "models" / "best_model_uncalibrated.pkl", "rb") as f:
-    rf = pickle.load(f)
+rf = joblib.load(ROOT / "models" / "best_model_uncalibrated.pkl")
 
 X_train = train[feature_cols].values.astype("float32")
 y_train = train["target"].values.astype("int32")
-proba   = rf.predict_proba(X_train)[:, 1]
-
 print(f"Train: {X_train.shape}, positives: {y_train.sum()} ({y_train.mean()*100:.1f}%)")
+
+# Rebuild the same stratified 600-row sample used to compute the cached SHAP values
+rng = np.random.default_rng(ss.RANDOM_STATE)
+pos_idx = np.where(y_train == 1)[0]
+neg_idx = np.where(y_train == 0)[0]
+n_pos = min(len(pos_idx), ss.SHAP_SAMPLE_SIZE // 2)
+n_neg = max(0, min(len(neg_idx), ss.SHAP_SAMPLE_SIZE - n_pos))
+sampled_pos_idx = rng.choice(pos_idx, size=n_pos, replace=False)
+sampled_neg_idx = rng.choice(neg_idx, size=n_neg, replace=False)
+sample_idx = np.sort(np.concatenate([sampled_pos_idx, sampled_neg_idx]))
+X_shap = X_train[sample_idx]
+y_shap = y_train[sample_idx]
+proba  = rf.predict_proba(X_shap)[:, 1]
+print(f"SHAP sample: {X_shap.shape}, positives: {y_shap.sum()} (stratified)")
 """))
 
 cells.append(code("""\
-# Load cached SHAP values (or compute if missing)
+# Load cached SHAP values for the deployed tuned RF (read-only)
 shap_cache = ROOT / "models" / "shap_values_train.npy"
 explainer  = shap.TreeExplainer(rf)
 
-if shap_cache.exists():
-    shap_vals = np.load(shap_cache)
-    print(f"Loaded cached SHAP values: {shap_vals.shape}")
-else:
-    print("Computing SHAP values (~2 min)...")
-    sv_raw = explainer.shap_values(X_train)
-    if isinstance(sv_raw, list):
-        shap_vals = sv_raw[1]
-    elif sv_raw.ndim == 3:
-        shap_vals = sv_raw[:, :, 1]
-    else:
-        shap_vals = sv_raw
-    np.save(shap_cache, shap_vals)
-    print(f"Computed and cached: {shap_vals.shape}")
+if not shap_cache.exists():
+    raise FileNotFoundError(
+        "models/shap_values_train.npy is missing; run notebooks/shap_script.py to compute it.")
+shap_vals = np.load(shap_cache)
+assert shap_vals.shape == X_shap.shape, (shap_vals.shape, X_shap.shape)
+print(f"Loaded cached SHAP values: {shap_vals.shape}")
 
 base_val = ss._get_base_value(explainer)
 print(f"SHAP base value (expected model output): {base_val:.4f}")
@@ -108,18 +117,18 @@ cells.append(md("""\
 **Audit result:** PASSED — no forbidden features in top 20.
 
 Key observations from the ranking:
-1. **`log_investment` (rank 1)** — project size is the single strongest predictor. Larger projects carry more complexity, financial engineering risk, and sponsor-negotiation complexity.
-2. **Macro environment (ranks 2–5)**: `treasury_10y`, `energy_idx`, `metals_idx` — the interest rate and commodity environment at financial close is highly predictive. Projects closed in high-rate / high-cost environments face greater debt service and construction cost pressure.
-3. **WGI governance (ranks 4, 6, 7, 10–12)** — six governance indicators occupy six of the top twelve slots. Regulatory quality is the single strongest governance signal.
-4. **`fcy_cohort_pre-2000` (rank 8)** — the pre-2000 cohort has 13.4% observed distress vs 0.1% for 2015–2017. This is a real signal (early PPI projects were riskier experiments) but also carries the reporting-lag caveat.
-5. **No sector dummy in top 20** — sector itself is not a top-20 feature; the model captures sector risk through interactions (`int_sect_x_type`, rank 13) and subsector-specific patterns rather than raw sector dummies.
+1. **Macro environment (ranks 1, 3, 5)**: `treasury_10y` is the single strongest feature, with `energy_idx` and `metals_idx` close behind. The interest rate and commodity environment at financial close is highly predictive.
+2. **WGI governance (ranks 2, 6, 8, 9, 10, 13)** — all six governance indicators sit in the top thirteen. Regulatory quality (rank 2) is the strongest governance signal.
+3. **`log_investment` (rank 4)** — project size is the strongest non-macro, non-governance feature.
+4. **`fcy_cohort_pre-2000` (rank 7)** — the pre-2000 cohort has 13.4% observed distress vs 0.1% for 2015–2017. This is a real signal (early PPI projects were riskier experiments) but it also partly encodes exposure time and the reporting-lag caveat.
+5. **No sector dummy in top 20** — the highest raw sector dummy ranks 30th; the model captures sector risk through interactions (`int_sect_x_type`, rank 12; `int_cam_x_sector`, rank 15) rather than raw sector dummies.
 """))
 
 # ── Section B: Global importance ──────────────────────────────────────────
 cells.append(md("## B — Global Feature Importance"))
 
 cells.append(code("""\
-ss.global_importance_plots(explainer, shap_vals, X_train, feature_cols)
+ss.global_importance_plots(explainer, shap_vals, X_shap, feature_cols)
 print()
 print("Bar plot (mean |SHAP|):")
 display(Image(ROOT / "notebooks" / "figures" / "04_shap_bar.png"))
@@ -134,9 +143,10 @@ cells.append(md("""\
 **Beeswarm reading guide:**
 - Each dot is one project. Horizontal position = SHAP value (left = reduces distress risk, right = increases it).
 - Colour = feature value (blue = low, red = high).
-- For `log_investment`: high values (large projects, red) push risk rightward — larger projects are riskier.
 - For `treasury_10y`: high values (high rates, red) push risk rightward — projects closed at high interest rates face greater debt burden.
-- For WGI features: high values (strong governance, red) push risk **leftward** — good governance reduces distress probability.
+- For `log_investment`: high values (large projects, red) push risk rightward — larger projects score as riskier.
+- For `energy_idx` and `metals_idx`: high index values at close push risk leftward on this sample. Commodity levels move with closing-year cohorts, so read these alongside the cohort features rather than as a standalone causal effect.
+- For WGI features: the direction is not a simple "better governance = lower risk" line on this sample (for `wgi_regulatory_quality`, higher scores lean toward higher SHAP values). The governance block matters most through its interactions with region, cohort and project structure; check the dependence plot before quoting a direction.
 """))
 
 # ── Section C: Category buckets ───────────────────────────────────────────
@@ -156,14 +166,14 @@ cells.append(md("""\
 
 | Category | % |
 |---|---|
-| Governance (WGI) | 23.9% |
-| Project Type / Structure | 18.1% |
-| Macro (rates + commodities) | 16.0% |
-| Contract / Procurement | 12.8% |
-| Size / Investment | 8.4% |
+| Governance (WGI) | 24.4% |
+| Project Type / Structure | 17.9% |
+| Macro (rates + commodities) | 15.8% |
+| Contract / Procurement | 12.4% |
+| Size / Investment | 8.2% |
 | Sector | 7.6% |
+| Cohort (temporal) | 7.0% |
 | Geography | 6.8% |
-| Cohort (temporal) | 6.3% |
 
 **Interview talking point:** *"The model's strongest signal is governance risk — country-level WGI scores account for nearly a quarter of predictive power. This is directly aligned with how infra debt underwriters think: sovereign governance quality is the first filter on country risk. The second-largest bucket is project structure (greenfield vs brownfield, concession period), which captures construction-phase risk. Macro environment at financial close — interest rates and commodity prices — is the third bucket, relevant for debt-service capacity."*
 """))
@@ -180,11 +190,11 @@ cells.append(md("""\
 
 | Hypothesis | EDA Prediction | SHAP Verdict | Notes |
 |---|---|---|---|
-| H1: Sector dominance | ICT highest distress (9.9%) | **WEAK** | Sector bucket = 7.6%; sector dummies rank #29+. Sector risk is captured via interactions, not raw sector dummies. |
-| H2: CAM = complexity proxy | Competitive bidding 7% vs 2.2% direct negotiation | **SUPPORTED** | `int_cam_x_sector` at rank 15; procurement bucket 12.8%. The EDA finding holds. |
-| H3: WGI sharpens geography | Governance should outrank region dummies | **STRONGLY SUPPORTED** | WGI bucket = 23.9%, largest single category. `wgi_regulatory_quality` at rank 4. |
+| H1: Sector dominance | ICT highest distress (9.9%) | **WEAK** | Sector bucket = 7.6%; sector dummies rank #30+. Sector risk is captured via interactions, not raw sector dummies. |
+| H2: CAM = complexity proxy | Competitive bidding 7% vs 2.2% direct negotiation | **SUPPORTED** | `int_cam_x_sector` at rank 15; procurement bucket 12.4%. The EDA finding holds. |
+| H3: WGI sharpens geography | Governance should outrank region dummies | **STRONGLY SUPPORTED** | WGI bucket = 24.4%, largest single category. `wgi_regulatory_quality` at rank 2. |
 
-**H1 revision:** Sector does not dominate the model individually, but its signal is distributed across interaction terms (`int_sect_x_type` at rank 13, `int_cam_x_sector` at rank 15). The model has learned sector-conditional risk patterns rather than a simple sector hierarchy. ICT risk is real but expressed through its interactions with project type and procurement method, not a standalone sector dummy.
+**H1 revision:** Sector does not dominate the model individually, but its signal is distributed across interaction terms (`int_sect_x_type` at rank 12, `int_cam_x_sector` at rank 15). The model has learned sector-conditional risk patterns rather than a simple sector hierarchy. ICT risk is real but expressed through its interactions with project type and procurement method, not a standalone sector dummy.
 
 **H3 implication for Streamlit app:** The governance panel (WGI sliders) should be prominently featured in the interface — it's the most actionable and IC-defensible input.
 """))
@@ -197,7 +207,7 @@ Each shows which features pushed a specific project's risk above or below the ba
 """))
 
 cells.append(code("""\
-selected = ss.waterfall_plots(explainer, shap_vals, X_train, y_train,
+selected = ss.waterfall_plots(explainer, shap_vals, X_shap, y_shap,
                                feature_cols, proba)
 """))
 
@@ -206,8 +216,8 @@ cells.append(code("""\
 display(Image(ROOT / "notebooks" / "figures" / "04_waterfall_high-risk.png"))
 """))
 cells.append(md("""\
-**Interpretation:** This project scored highest P(distress) in the training set.
-Features pushing risk upward reflect weak governance, large investment size, and unfavorable macro conditions at close. The waterfall decomposes exactly which factors drove the IC-level red flag — this is the format an analyst would use to defend a "high risk" rating to an investment committee.
+**Interpretation:** This project scored the highest P(distress) in the 600-row stratified SHAP sample.
+The waterfall decomposes exactly which factors drove the IC-level red flag — this is the format an analyst would use to defend a "high risk" rating to an investment committee.
 """))
 
 cells.append(md("### E2 — Low-Risk Project"))
@@ -216,7 +226,7 @@ display(Image(ROOT / "notebooks" / "figures" / "04_waterfall_low-risk.png"))
 """))
 cells.append(md("""\
 **Interpretation:** This project sits at near-zero distress probability.
-Strong governance scores and a stable project structure (brownfield or concession with government support) combine to suppress risk well below the 7.2% training base rate.
+The waterfall shows which features suppress its risk well below the 7.2% training base rate.
 """))
 
 cells.append(md("### E3 — Decision Boundary Project"))
@@ -238,7 +248,7 @@ Reveal nonlinearities and the most important interaction partner for each featur
 
 cells.append(code("""\
 top3 = top20["feature"].head(3).tolist()
-ss.dependence_plots(shap_vals, X_train, feature_cols, top3)
+ss.dependence_plots(shap_vals, X_shap, feature_cols, top3)
 """))
 
 cells.append(code("""\
@@ -253,9 +263,9 @@ for feat in top3:
 cells.append(md("""\
 **Dependence plot observations:**
 
-- **`log_investment`:** Monotonic positive relationship — larger projects consistently score higher distress risk. The interaction partner (coloured by shap) reveals which co-variable modulates this effect.
 - **`treasury_10y`:** Positive slope — projects closed at high interest rates (early 1990s, ~8%) have much higher distress risk than those closed in the low-rate environment of 2010–2015. The macro timing of financial close is a genuine underwriting input.
-- **`energy_idx`:** Nonlinear — extreme commodity cycles (oil price shocks, metals supercycles) increase distress risk, consistent with construction-cost overrun and demand-shock mechanisms.
+- **`wgi_regulatory_quality`:** Higher scores lean toward higher SHAP values on this sample, the opposite of the naive governance story. Governance scores are correlated with closing-year cohort and region, so treat this as a conditional effect inside the ensemble, not evidence that better regulation causes distress.
+- **`energy_idx`:** Higher index values at close lean toward lower SHAP values on this sample. Commodity levels track the closing-year cohort, so part of this effect is timing rather than a pure commodity-cost mechanism.
 """))
 
 # ── Summary ────────────────────────────────────────────────────────────────
@@ -265,28 +275,28 @@ cells.append(md("""---
 **Leakage audit:** PASSED — all top-20 features are observable at financial close year.
 
 **Top features by mean |SHAP|:**
-1. `log_investment` (Size) — project scale is the single strongest predictor
-2. `treasury_10y` (Macro) — interest rate environment at financial close
+1. `treasury_10y` (Macro) — interest rate environment at financial close
+2. `wgi_regulatory_quality` (WGI) — strongest governance signal
 3. `energy_idx` (Macro) — commodity price environment at close
-4. `wgi_regulatory_quality` (WGI) — strongest governance signal
+4. `log_investment` (Size) — project scale
 5. `metals_idx` (Macro) — construction cost environment
 
 **Category signal:**
-Governance (WGI) = 23.9% → Project Structure = 18.1% → Macro = 16.0% → Procurement = 12.8%
+Governance (WGI) = 24.4% → Project Structure = 17.9% → Macro = 15.8% → Procurement = 12.4%
 
 **Hypothesis outcomes:**
 - H1 (Sector dominance): Weak — sector risk is distributed across interactions
-- H2 (CAM as complexity proxy): Supported — procurement bucket = 12.8%
+- H2 (CAM as complexity proxy): Supported — procurement bucket = 12.4%
 - H3 (WGI sharpens geography): Strongly supported — WGI = largest single category
 
 **Artifacts:**
-- `models/shap_values_train.npy` — SHAP values (8435 × 87)
+- `models/shap_values_train.npy` — SHAP values (600 × 88, stratified training sample)
 - `notebooks/figures/04_shap_bar.png`, `04_shap_beeswarm.png`
 - `notebooks/figures/04_shap_categories.png` — category bucket chart
 - `notebooks/figures/04_waterfall_*.png` — three waterfall plots
 - `notebooks/figures/04_dependence_*.png` — three dependence plots
 
-**Next:** Day 4 — Streamlit app (`src/app/app.py`) with calibrated RF + SHAP waterfall per input.
+**Next:** Day 4 — Streamlit app (`src/app/streamlit_app.py`) with the calibrated tuned RF + SHAP waterfall per input.
 """))
 
 # ── Write ──────────────────────────────────────────────────────────────────

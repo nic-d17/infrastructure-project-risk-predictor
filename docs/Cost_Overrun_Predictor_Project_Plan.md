@@ -8,7 +8,7 @@
 
 ## The Pitch (one-paragraph version)
 
-Infrastructure investment underwriting is fundamentally a question of distress risk: will this project reach operation, or will it be cancelled, renegotiated, or abandoned? The World Bank PPI database tracks 11,640 private infrastructure projects across 137 countries from 1990–2024, recording which ones became financially distressed or were cancelled. This project builds a gradient-boosted classifier that ingests project characteristics, macro context, and governance signals to output (1) probability of project distress and (2) for UK projects, expected cost baseline drift — with SHAP-based explainability so an analyst can defend the output in IC.
+Infrastructure investment underwriting is fundamentally a question of distress risk: will this project reach operation, or will it be cancelled, renegotiated, or abandoned? The World Bank PPI database tracks 11,640 private infrastructure projects across 133 countries from 1990–2024, recording which ones became financially distressed or were cancelled. This project builds a tuned Random Forest classifier that ingests project characteristics, macro context, and governance signals to output (1) probability of project distress and (2) for UK projects, expected cost baseline drift — with SHAP-based explainability so an analyst can defend the output in IC.
 
 **Why distress prediction is the stronger framing for infra PE:** Academic cost-overrun research (Flyvbjerg et al.) measures percentage deviation from the original engineer's estimate. Infrastructure investors don't underwrite against engineer's estimates — they underwrite against the probability that a project fails to meet its investment case. Distress, cancellation, and renegotiation are the downstream events that trigger covenant breaches, equity impairments, and write-downs. Modeling these outcomes is directly analogous to default prediction in credit underwriting, which is a framework every infra PE associate immediately recognizes.
 
@@ -98,9 +98,9 @@ A project with 20% baseline growth has had its approved whole-life cost increase
 
 **Two-model architecture:**
 
-1. **PPI Distress Classifier:** P(distress or cancellation) — tuned Random Forest (primary, deployed), with XGBoost and LightGBM as secondary comparison models. Calibrated with Platt scaling on out-of-fold RF probabilities (quantile-binned calibration curve).
+1. **PPI Distress Classifier:** P(distress or cancellation) — tuned Random Forest (primary, deployed), compared against constant and logistic regression baselines; XGBoost and LightGBM were run only as earlier robustness checks. Calibrated with Platt scaling on out-of-fold RF probabilities (quantile-binned calibration curve).
 
-   **Model selection rationale:** Random Forest was selected for deployment because it achieved superior cross-validated performance across all three refreshed deployment metrics (AUC 0.934, Brier 0.034, PR-AUC 0.724). Earlier 100-trial XGBoost and LightGBM checks were lower (XGBoost 0.915 AUC, LightGBM 0.906 AUC), providing cross-family robustness confirmation that the signal is real. `shap.TreeExplainer` supports `RandomForestClassifier` natively, so SHAP explainability works cleanly in the app.
+   **Model selection rationale:** Random Forest was selected for deployment because it achieved superior cross-validated performance across all three refreshed deployment metrics (AUC 0.934, Brier 0.034, PR-AUC 0.724). Earlier 100-trial XGBoost and LightGBM checks, run in the Day 3 pipeline before the feature corrections and RF tuning and not rerun on the current artifacts, were lower (XGBoost 0.915 AUC, LightGBM 0.906 AUC), providing cross-family robustness confirmation that the signal is real. `shap.TreeExplainer` supports `RandomForestClassifier` natively, so SHAP explainability works cleanly in the app.
 
 2. **GMPP Baseline Growth Regressor:** Expected % increase in whole-life cost baseline — OLS baseline → quantile regression (P50/P90) for tail risk. Secondary model for UK infrastructure projects with richer cost data.
 
@@ -109,7 +109,7 @@ A project with 20% baseline growth has had its approved whole-life cost increase
 **Primary evaluation: 5-fold stratified cross-validation on the training set (FCY ≤ 2014).**
 - Metrics reported: mean ± std of ROC-AUC, Brier score, and PR-AUC across 5 folds.
 - Stratification on the target column to preserve class balance (7.2% positive rate) in each fold.
-- All hyperparameter tuning (Optuna) is run inside cross-validation; no test-set information is used during tuning.
+- The deployed RF configuration was selected from a compact grid on the 5-fold training CV (no nested CV, so the tuned score is mildly optimistic); no holdout information is used during tuning. Optuna was used only for the earlier XGBoost/LightGBM robustness checks.
 - Baselines reported at the same three metrics: constant-rate calibration baseline and logistic regression.
 
 **Secondary: out-of-time test set (FCY 2015–2017), used as a ranking sanity check only.**
@@ -163,7 +163,7 @@ Python 3.11+ · pandas · numpy · scikit-learn · xgboost · lightgbm · shap �
 > **Infrastructure Underwriting Risk Model (Python, Random Forest, SHAP, Deployed)** — Designed and deployed a two-layer risk model combining 11,640 World Bank PPI projects (binary distress classifier) with 10-year UK IPA longitudinal cost-escalation data; tuned RF achieved 0.934 ROC-AUC in 5-fold temporal-training CV; SHAP explainability for per-project IC defense; framed as probability of covenant-breach risk rather than academic cost-overrun percentage — the question infrastructure debt underwriters actually answer.
 
 **Backup bullet (Bullet A — PPI scale):**
-> **Infrastructure Project Distress Predictor (Python, Random Forest, SHAP)** — Trained a tuned Random Forest classifier on 11,640 World Bank PPI infrastructure projects (1990–2024) to predict probability of project distress or cancellation within 7 years of financial close; validated with strict temporal split to eliminate lookahead bias; achieved +0.434 AUC lift over random-ranking baseline.
+> **Infrastructure Project Distress Predictor (Python, Random Forest, SHAP)** — Trained a tuned Random Forest classifier on 11,640 World Bank PPI infrastructure projects (1990–2024) to predict probability of project distress or cancellation (2024 snapshot, at least 7 years of post-close exposure); validated with strict temporal split to eliminate lookahead bias; achieved +0.434 AUC lift over random-ranking baseline.
 
 **Note:** The GMPP longitudinal rigor angle (formerly Bullet B) is documented in the README as a standalone methodology section, not a separate resume bullet. The combined story (Bullet C) subsumes it.
 
@@ -172,7 +172,7 @@ Python 3.11+ · pandas · numpy · scikit-learn · xgboost · lightgbm · shap �
 ## Interview Talking Points
 
 - *"Why distress prediction instead of cost overrun %?"* — Cost overrun % requires planned vs. actual final cost, which isn't publicly available at scale. More importantly, distress is what investors actually underwrite: a GP doesn't lose money because a project was 15% over estimate — they lose money because the project was cancelled or couldn't service its debt. This model predicts the outcome that drives investment losses.
-- *"Why Random Forest over a neural net?"* — Tabular data, ~11k samples, interpretability is a hard requirement for IC defensibility. Tree ensembles are strong on this scale of structured data, and the tuned RF beat the XGBoost/LightGBM robustness checks while staying fast for SHAP in the live app.
+- *"Why Random Forest over a neural net?"* — Tabular data, ~11k samples, interpretability is a hard requirement for IC defensibility. Tree ensembles are strong on this scale of structured data, RF also led the earlier XGBoost/LightGBM robustness checks (run before the final feature corrections and RF tuning) and stays fast for SHAP in the live app.
 - *"Why temporal split?"* — Avoids lookahead bias and mimics real underwriting: you bet on future projects using only information available at the time of investment decision.
 - *"What's the top driver of distress in your model?"* — Have a confident answer from SHAP. Likely candidates: project type (divestiture more stable than greenfield), sector (ICT highest distress rate), country governance scores, and government support structure.
 - *"What are the limitations?"* — PPI only covers private-participation projects in emerging markets, so it misses OECD-country public infrastructure. The distress label is a coarser signal than actual cost overrun. Selection bias: projects that reached financial close are already past the initial screen.

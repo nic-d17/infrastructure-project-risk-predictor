@@ -26,7 +26,7 @@ This notebook answers 7 required EDA questions about the post-filter PPI dataset
 that will guide feature engineering in `02_features.ipynb`.
 
 ---
-**Target variable:** binary distress-or-cancelled within 7 years of financial close
+**Target variable:** binary distress-or-cancelled in the 2024 PPI snapshot, given at least 7 years of post-close exposure
 **Exposure filter:** FCY > 2017 dropped (survival-time confounding — see `src/data/preprocess_ppi.py`)
 **Temporal split:** train = FCY < 2010 (6,425 projects), test = FCY 2010–2017 (3,058 projects)
 """))

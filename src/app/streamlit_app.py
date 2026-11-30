@@ -51,22 +51,28 @@ st.markdown("""
 with st.sidebar:
     st.markdown("## Methodology")
     st.markdown("""
-**Model:** Random Forest (300 trees, class-weight balanced), calibrated with Platt scaling.
-Trained on 8,435 World Bank PPI infrastructure projects (financial close ≤ 2014) using
-5-fold stratified cross-validation. CV AUC: **0.823**, Brier: **0.049**, PR-AUC: **0.294**.
+**Model:** Tuned Random Forest (900 trees, max_features = sqrt, entropy criterion,
+class_weight = balanced_subsample), calibrated with Platt scaling on out-of-fold probabilities.
+Trained on 8,435 World Bank PPI infrastructure projects (financial close ≤ 2014; 608 distressed,
+7.2%) and evaluated with 5-fold stratified cross-validation. CV AUC: **0.934 ± 0.009**,
+Brier: **0.034**, PR-AUC: **0.724**. Baselines on the same folds: logistic regression AUC 0.827,
+constant base-rate prediction AUC 0.500 (Brier 0.067).
 
-**Target:** Binary distress/cancellation within 7 years of financial close. Projects that
-became distressed have, by definition, experienced a failure of the underwriting assumptions —
-this is the question a credit committee is actually answering when underwriting infrastructure debt.
+**Target:** Project recorded as Distressed or Cancelled in the 2024 PPI snapshot. Projects that
+closed after 2017 are excluded, so every project has at least 7 years of post-close exposure.
+Projects that became distressed have, by definition, experienced a failure of the underwriting
+assumptions — this is the question a credit committee is actually answering when underwriting
+infrastructure debt.
 
-**Features:** 87 features across 8 categories — WGI governance scores (23.9% of predictive
-signal), project structure (18.1%), macro environment at financial close (16.0%), and
-contract/procurement structure (12.8%). SHAP leakage audit confirmed all top-20 features
-are observable at financial close year.
+**Features:** 88 features across 8 categories. Share of mean |SHAP|: WGI governance 24.4%,
+project type/structure 17.9%, macro environment at financial close 15.8%, contract/procurement
+12.4%, size/investment 8.2%, sector 7.6%, cohort 7.0%, geography 6.8%. SHAP leakage audit
+confirmed all top-20 features are observable at financial close year.
 
-**Temporal discipline:** Train/test split is temporal (not random) — mimics real underwriting
-where you train on history and score future deals. Test set (FCY 2015–2017) has a near-zero
-distress rate reflecting the PPI reporting lag, not genuine absence of risk.
+**Temporal discipline:** Train/holdout split is temporal (not random), and imputation and
+encodings are fit on pre-2015 data only. The holdout (FCY 2015–2017) has a near-zero distress
+rate (1 of 1,048) reflecting the PPI reporting lag, not genuine absence of risk, so CV on the
+fully observed 1990–2014 cohort is the headline metric.
     """)
     st.markdown("---")
     st.markdown(
@@ -77,8 +83,9 @@ distress rate reflecting the PPI reporting lag, not genuine absence of risk.
 # ── Header ─────────────────────────────────────────────────────────────────────
 st.markdown("# Infrastructure Project Risk Predictor")
 st.markdown(
-    "Estimates probability of project distress within 7 years of financial close, "
-    "trained on 11,640 World Bank PPI infrastructure projects across 133 countries (1990–2024)."
+    "Estimates the probability that a project is recorded as distressed or cancelled, given at "
+    "least 7 years of post-close exposure. Built on the World Bank PPI database (11,640 "
+    "infrastructure projects across 133 countries, 1990–2024)."
 )
 if st.button("Methodology & model details", key="meth_btn"):
     st.info("Open the sidebar from the top left for the full methodology explainer.")
@@ -395,7 +402,8 @@ with right:
 
         st.markdown(
             '<p class="disclaimer">Research tool only. Probabilities estimated on PPI '
-            "distress/cancellation events within 7 years of financial close. "
+            "distress/cancellation status (2024 snapshot, projects with at least 7 years of "
+            "post-close exposure). "
             "Not investment advice.</p>",
             unsafe_allow_html=True,
         )

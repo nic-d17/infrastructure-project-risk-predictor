@@ -369,7 +369,7 @@ def waterfall_plots(explainer, shap_vals: np.ndarray,
 
     interpretations = {
         "High-risk": (
-            "This project scored highest P(distress) in the training set. "
+            "This project scored the highest P(distress) in the SHAP sample. "
             "Features pushing risk upward are likely a combination of "
             "weak governance, high-risk sector (ICT/Energy), and an early cohort "
             "with documented distress history."

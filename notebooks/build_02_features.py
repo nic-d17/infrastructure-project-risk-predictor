@@ -59,7 +59,7 @@ fs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fs)
 
 print("features_script loaded OK")
-print(f"ROOT: {ROOT}")
+print(f"ROOT: {ROOT.name}")
 """))
 
 
@@ -194,7 +194,7 @@ groups = {
                                 ["sector_","ssector_","type_","Region_","income_","GGC_","CAM_",
                                  "bid_crit_","MLS_","BS_","fcy_cohort_"])],
     "Interaction terms":      [c for c in feature_cols if any(c.startswith(p) for p in
-                                ["cam_x_sect_","sect_x_type_","reg_x_coh_"])],
+                                ["int_"])],
 }
 # Numeric / binary = everything else
 covered = set(c for v in groups.values() for c in v)
@@ -277,7 +277,7 @@ fig_path = ROOT / "notebooks" / "figures" / "02_numeric_correlations.png"
 fig_path.parent.mkdir(exist_ok=True)
 plt.savefig(fig_path, dpi=150)
 plt.show()
-print(f"Saved: {fig_path}")
+print(f"Saved: {fig_path.relative_to(ROOT)}")
 """))
 
 cells.append(md("""\
@@ -297,17 +297,16 @@ Feature engineering complete. Output files:
 
 | File | Rows | Columns | Distress rate |
 |---|---|---|---|
-| `data/processed/features_train.parquet` | 8,435 | 154 | 7.2% |
-| `data/processed/features_test.parquet` | 1,048 | 154 | 0.1% (lag artefact) |
+| `data/processed/features_train.parquet` | 8,435 | 90 | 7.2% |
+| `data/processed/features_test.parquet` | 1,048 | 90 | 0.1% (lag artefact) |
 
-**Feature matrix (154 features):**
-- 13 numeric/binary (log_investment, period, private, IDA eligibility, unsolicited flag, sector/greenfield/PPP binaries, WGI missingness indicators)
-- 12 WGI governance scores (6 indicators × raw + missingness flag)
+**Feature matrix (88 model features; the 90 columns also include `FCY` and `target`):**
+- 17 numeric/binary (log_investment, period, private, investment/period/private missingness flags, IDA eligibility, unsolicited flag, sector/greenfield/PPP/ICT/guarantee binaries, border countries, and 3 encoded interaction terms: `int_cam_x_sector`, `int_sect_x_type`, `int_reg_x_coh`)
+- 12 WGI governance features (6 indicator scores + 6 missingness flags)
 - 3 macro (energy index, metals index, 10Y Treasury at FCY)
-- 57 categorical one-hot dummies (sector, subsector, type, region, income, CAM, bid_crit, GGC, MLS, BS, fcy_cohort)
-- 69 interaction term dummies (CAM × sector, sector × type, region × fcy_cohort)
+- 56 categorical one-hot dummies (sector, subsector, type, region, income, CAM, bid_crit, GGC, MLS, BS, fcy_cohort)
 
-**Next:** `03_modeling.ipynb` — XGBoost/LightGBM classifier, 5-fold stratified CV, Platt scaling calibration.
+**Next:** `03_modeling.ipynb` — constant and logistic regression baselines, then a tuned Random Forest (900 trees, class_weight = balanced_subsample) evaluated with 5-fold stratified CV on FCY ≤ 2014, with Platt scaling calibration on out-of-fold probabilities.
 """))
 
 

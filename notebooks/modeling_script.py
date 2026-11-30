@@ -3,16 +3,21 @@ Modeling pipeline for PPI distress classifier.
 Steps:
   1. Load features_train.parquet / features_test.parquet
   2. Baseline models: constant-rate, logistic regression, random forest
-  3. Random Forest tuning plus XGBoost / LightGBM robustness checks
-  4. Calibration: Platt scaling on the selected deployment model
+  3. Random Forest tuning (deployed model); optional XGBoost / LightGBM
+     robustness checks (RUN_BOOSTING_CHECKS=1, never used for selection)
+  4. Calibration: Platt scaling on the tuned Random Forest
   5. Reporting: model comparison table, calibration curve, per-fold AUC
+
+WARNING: running this file as __main__ overwrites the deployed artifacts in
+models/. To reproduce headline results read-only, run
+`python -m src.models.evaluate` instead.
 
 Evaluation: 5-fold stratified CV on train (primary), out-of-time test (sanity check only).
 See docs/PROJECT_PLAN.md for full rationale on evaluation strategy.
 """
 
 import warnings; warnings.filterwarnings("ignore")
-import sys, json, pickle
+import os, sys, json, pickle
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +39,9 @@ import xgboost as xgb
 import lightgbm as lgb
 import optuna
 optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+# The deployed model is pinned; boosters are robustness checks only.
+DEPLOY_NAME = "Random Forest (tuned)"
 
 ROOT     = Path(__file__).resolve().parent.parent
 PROC_DIR = ROOT / "data" / "processed"
@@ -385,15 +393,8 @@ def calibrate_best_model(best_model_cls, best_params, X_train, y_train,
 # SECTION 7 — FOLD STABILITY CHART
 # ═══════════════════════════════════════════════════════════════════════════
 
-def plot_fold_stability(results: dict) -> None:
-    """Bar chart of per-fold AUC for the best model."""
-    # Find winner (highest mean AUC among deployable model candidates)
-    candidate_names = [
-        n for n in results
-        if n not in ("Constant baseline", "Logistic Regression")
-        and results[n].get("fold_aucs")
-    ]
-    best_name = max(candidate_names, key=lambda n: results[n]["auc_mean"])
+def plot_fold_stability(results: dict, best_name: str = DEPLOY_NAME) -> str:
+    """Bar chart of per-fold AUC for the deployed model (pinned, not selected)."""
     fold_aucs = results[best_name]["fold_aucs"]
     folds, aucs = zip(*fold_aucs)
     overall_mean = results[best_name]["auc_mean"]
@@ -445,11 +446,12 @@ def print_comparison_table(results: dict) -> None:
         print(f"  {name:30s}  {auc_s:>14s}  {brier_s:>14s}  {prauc_s:>14s}")
     print("═" * 90)
 
-    # AUC lift over random baseline
-    model_names = [n for n in results if n not in ("Constant baseline", "Logistic Regression")]
-    best_primary = max(model_names, key=lambda n: results[n]["auc_mean"])
-    best_auc = results[best_primary]["auc_mean"]
-    print(f"\n  Best model: {best_primary}")
+    # AUC lift of the pinned deployed model
+    best_auc = results[DEPLOY_NAME]["auc_mean"]
+    print(f"\n  Deployed model: {DEPLOY_NAME}")
+    checks = [n for n in ("XGBoost", "LightGBM") if n in results]
+    if checks:
+        print(f"  Robustness checks only (not used for selection): {', '.join(checks)}")
     print(f"  AUC lift over random: {best_auc - 0.5:+.4f}")
     print(f"  AUC lift over logistic: "
           f"{best_auc - results['Logistic Regression']['auc_mean']:+.4f}")
@@ -478,21 +480,23 @@ if __name__ == "__main__":
     results.update(rf_tuned_results)
     model_specs["Random Forest (tuned)"] = (RandomForestClassifier, rf_tuned_params)
 
-    print("\n─── Step 4: Boosting robustness checks (Optuna tuning) ───────")
-    xgb_res, lgb_res, best_params = run_primary_models(X_train, y_train)
-    results["XGBoost"]   = xgb_res
-    results["LightGBM"]  = lgb_res
-    model_specs["XGBoost"] = (xgb.XGBClassifier, best_params["xgb"])
-    model_specs["LightGBM"] = (lgb.LGBMClassifier, best_params["lgb"])
+    if os.environ.get("RUN_BOOSTING_CHECKS") == "1":
+        print("\n─── Step 4: Boosting robustness checks (Optuna tuning) ───────")
+        xgb_res, lgb_res, _ = run_primary_models(X_train, y_train)
+        results["XGBoost"]   = xgb_res
+        results["LightGBM"]  = lgb_res
+    else:
+        print("\n─── Step 4: Boosting robustness checks skipped "
+              "(set RUN_BOOSTING_CHECKS=1) ──")
 
     print("\n─── Step 5: Comparison table ─────────────────────────────────")
     print_comparison_table(results)
 
     print("\n─── Step 6: Fold stability ───────────────────────────────────")
-    best_name = plot_fold_stability(results)
+    best_name = plot_fold_stability(results, DEPLOY_NAME)
 
     print("\n─── Step 7: Calibration ──────────────────────────────────────")
-    best_cls, selected_params = model_specs[best_name]
+    best_cls, selected_params = model_specs[DEPLOY_NAME]
     uncal, calibration_params, _ = calibrate_best_model(
         best_cls, selected_params,
         X_train, y_train, X_test, y_test
@@ -509,7 +513,7 @@ if __name__ == "__main__":
         p = {k: (float(v) if isinstance(v, (np.floating, float)) else
                  int(v)   if isinstance(v, (np.integer, int)) else v)
              for k, v in selected_params.items()}
-        json.dump({"model": best_name, "params": p}, f, indent=2)
+        json.dump({"model": DEPLOY_NAME, "params": p}, f, indent=2)
     with open(MDL_DIR / "feature_cols.json", "w") as f:
         json.dump(feature_cols, f)
     print(f"  Saved: models/best_model_uncalibrated.pkl")

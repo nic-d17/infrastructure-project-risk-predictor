@@ -259,7 +259,7 @@ def _get_macro(fcy: int, macro_lookup: pd.DataFrame, params: dict) -> dict:
 
 def build_feature_row(inputs: dict) -> np.ndarray:
     """
-    Encode a single project input dict into the 87-feature vector.
+    Encode a single project input dict into the 88-feature vector.
     inputs keys: country, Region, income, FCY, sector, ssector, type,
                  CAM, bid_crit, GGC, MLS, BS, investment, period,
                  is_ppp, is_unsolicited, is_ida_eligible, bordercountries

@@ -326,7 +326,7 @@ Full pipeline rebuild (this **overwrites** `data/processed/` and `models/`):
 # Prerequisite: World Bank PPI download saved as data/raw/ppi_2024_full.csv (not committed)
 python src/data/preprocess_ppi.py     # exposure filter + target
 python notebooks/features_script.py   # 88-feature tables, train-only imputation
-python notebooks/modeling_script.py   # CV, RF tuning, Optuna boosting checks (slow), calibration, artifacts
+python notebooks/modeling_script.py   # CV, tuned RF (pinned), Platt calibration, artifacts; RUN_BOOSTING_CHECKS=1 adds Optuna boosting checks (slow)
 python notebooks/shap_script.py       # SHAP values, leakage audit, figures
 python -m src.models.evaluate         # results tables in reports/
 ```

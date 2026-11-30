@@ -60,7 +60,7 @@ cost-overrun-predictor/
 ## Data Sources
 
 **Primary: World Bank Private Participation in Infrastructure (PPI) Database**
-- 11,640 projects across 137 low/middle-income countries, 1990–2024
+- 11,640 projects across 133 low/middle-income countries, 1990–2024
 - Downloaded as .dta, converted to CSV: `data/raw/ppi_2024_full.csv`
 - Target variable: `status_n` — binary distress-or-cancelled (613 projects, 5.3%) vs. active-or-concluded
 - Key fields: sector, project type (greenfield/brownfield/divestiture), country, region, income group, financial close year, investment (USD m), government support, contract type

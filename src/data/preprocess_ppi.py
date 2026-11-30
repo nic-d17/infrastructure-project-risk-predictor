@@ -11,7 +11,8 @@
 #       had enough exposure time. Including it would suppress the model's
 #       estimated distress rate for recent cohorts.
 #   (2) Infra PE alignment: typical hold periods are 5–10 years. Predicting
-#       P(distress within 7 years) is directly actionable for a credit
+#       P(distressed or cancelled by the 2024 snapshot, given >= 7 years of
+#       post-close exposure) is directly actionable for a credit
 #       committee underwriting a 7-year senior secured infrastructure loan.
 #   (3) 2017 cutoff: projects closed in 2017 have had 7 full years of
 #       exposure by the 2024 snapshot date. FCY = 2018 → only 6 years.
