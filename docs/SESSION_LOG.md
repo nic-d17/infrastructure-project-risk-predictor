@@ -128,3 +128,14 @@ Winner: Random Forest (AUC +0.425 over random, per-fold range 0.893–0.939).
 **Blocked:** True out-of-time validation still not possible due to PPI reporting lag on 2015-2017 closes.
 
 **Next task:** Refresh `03_modeling.ipynb` narrative to match tuned-RF results; one-page methodology PDF.
+
+---
+
+## Tuned RF Consistency Pass — 2026-11-30
+
+**Shipped:**
+- `03_modeling.ipynb` and `04_shap.ipynb` rebuilt and re-executed against the deployed tuned Random Forest
+- Streamlit methodology sidebar corrected to the current CV metrics, 88 features and SHAP shares
+- `modeling_script.py` pins the tuned RF as the deployed model; boosting searches are opt-in robustness checks
+
+**Next task:** One-page methodology PDF.
